@@ -22,7 +22,9 @@ screens, and `firestore.rules` is the real lock.
    `lib/firebase_options.dart` is safe to commit (Firebase config values
    aren't secrets; the rules protect the data). You can also restrict the API
    key to the Android app in Google Cloud console > Credentials.
-5. Run `flutter pub get` and commit the updated `pubspec.lock`.
+5. Run `flutter pub get`. `pubspec.lock` already includes the Firebase
+   packages (resolved with Flutter 3.41.5), so there is nothing to commit
+   unless your Flutter changes it.
 
 ## 2. Turn on Google sign-in
 
