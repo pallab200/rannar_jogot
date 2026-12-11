@@ -67,7 +67,7 @@ class AppConstants {
   /// The uid isn't a secret: the Firestore rules are the real lock.
   static const String adminUid = String.fromEnvironment(
     'ADMIN_UID',
-    defaultValue: '',
+    defaultValue: 'Ncac0Ro2pBZT6uMwnMOgyMRaFgL2',
   );
   static const String categoriesCollection = 'categories';
   static const String videosCollection = 'videos';
