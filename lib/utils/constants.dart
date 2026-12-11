@@ -63,7 +63,7 @@ class AppConstants {
 
   // Admin panel
   /// Firebase Auth uid of the single admin account. Empty means nobody is
-  /// admin. Paste your uid here, or pass --dart-define=ADMIN_UID=<uid>.
+  /// admin. Paste your uid here, or pass `--dart-define=ADMIN_UID=<uid>`.
   /// The uid isn't a secret: the Firestore rules are the real lock.
   static const String adminUid = String.fromEnvironment(
     'ADMIN_UID',

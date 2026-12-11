@@ -119,6 +119,7 @@ class _CategoryEditorScreenState extends State<CategoryEditorScreen> {
         )) {
       return;
     }
+    if (!mounted) return;
 
     setState(() => _busy = true);
     final ok = await runAdminAction(context, () async {
