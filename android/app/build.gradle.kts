@@ -36,6 +36,16 @@ val hasValidReleaseSigning =
         missingReleaseSigningKeys.isEmpty() &&
         releaseStoreFile?.exists() == true
 
+// The "Build test APK" workflow sets RJ_TEST_KEYSTORE to the fixed test key in
+// .github/ci/debug.keystore, whose SHA-1 is registered in Firebase. When it is
+// set, debug and profile builds are signed with that key explicitly instead of
+// whatever default debug key the machine has. Local builds are unchanged.
+val testKeystorePath = System.getenv("RJ_TEST_KEYSTORE")
+val testKeystoreFile = if (testKeystorePath.isNullOrBlank()) null else file(testKeystorePath)
+if (testKeystoreFile != null && !testKeystoreFile.exists()) {
+    throw GradleException("RJ_TEST_KEYSTORE points to a missing file: $testKeystorePath")
+}
+
 android {
     namespace = "com.rannarjogot.app"
     compileSdk = flutter.compileSdkVersion
@@ -59,6 +69,14 @@ android {
     }
 
     signingConfigs {
+        if (testKeystoreFile != null) {
+            create("ciTest") {
+                storeFile = testKeystoreFile
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (hasValidReleaseSigning) {
             create("release") {
                 keyAlias = keystoreProperties.getProperty("keyAlias")
@@ -70,6 +88,12 @@ android {
     }
 
     buildTypes {
+        // "profile" is added by the Flutter Gradle plugin, so match it lazily.
+        configureEach {
+            if (testKeystoreFile != null && (name == "debug" || name == "profile")) {
+                signingConfig = signingConfigs.getByName("ciTest")
+            }
+        }
         release {
             val releaseSigningConfig = signingConfigs.findByName("release")
             if (releaseSigningConfig != null) {
