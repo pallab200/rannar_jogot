@@ -1,0 +1,152 @@
+name: Build release AAB
+
+# Builds the signed release bundle (.aab) to upload to Google Play.
+# Run it from a phone: GitHub > Actions > "Build release AAB" > Run workflow.
+# The file appears under the run's Artifacts as "rannar-jogot-release-aab".
+#
+# Signing uses four repository secrets (Settings > Secrets and variables >
+# Actions). The keystore never goes into the repo:
+#   UPLOAD_KEYSTORE_BASE64  the upload keystore (.jks), base64-encoded
+#   UPLOAD_STORE_PASSWORD   the keystore password
+#   UPLOAD_KEY_ALIAS        the key alias inside the keystore
+#   UPLOAD_KEY_PASSWORD     the key password (often the same as the store one)
+#
+# Without those secrets (for example on a pull request before they exist) the
+# job still builds the release bundle with a throwaway key, so a broken release
+# build shows up early, but it uploads nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Version code (leave empty to use the one in pubspec.yaml)'
+        required: false
+        default: ''
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/build_release_aab.yml'
+      - 'pubspec.yaml'
+      - 'android/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-release-aab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          # Same version pubspec.lock was resolved with.
+          flutter-version: 3.41.5
+          channel: stable
+
+      - name: Check Firebase config
+        run: |
+          if grep -q 'PLACEHOLDER' lib/firebase_options.dart; then
+            echo "::error::lib/firebase_options.dart is still the placeholder; the admin panel would not work in this release."
+            exit 1
+          fi
+
+      - name: Set up the upload key
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/upload-keystore.jks"
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
+            # Accept the base64 with line breaks or a "data:...;base64," prefix.
+            printf '%s' "$KEYSTORE_B64" | sed 's/^data:[^,]*,//' | tr -d ' \r\n\t' | base64 -d > "$KS" \
+              || { echo "::error::UPLOAD_KEYSTORE_BASE64 is not valid base64."; exit 1; }
+            [ -n "${KEY_PASSWORD:-}" ] || KEY_PASSWORD="$STORE_PASSWORD"
+            if ! keytool -list -keystore "$KS" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+              echo "::error::Can't open the keystore with UPLOAD_STORE_PASSWORD, or it has no key named UPLOAD_KEY_ALIAS."
+              echo "Aliases in this keystore (if the password is right):"
+              keytool -list -keystore "$KS" -storepass:env STORE_PASSWORD 2>/dev/null | grep -i 'entry' || true
+              exit 1
+            fi
+            echo "real=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Signing secrets are not set, so this is a test build with a throwaway key. Nothing is uploaded."
+            STORE_PASSWORD="throwaway"; KEY_PASSWORD="throwaway"; KEY_ALIAS="throwaway"
+            keytool -genkeypair -keystore "$KS" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Throwaway" > /dev/null 2>&1
+            echo "real=false" >> "$GITHUB_OUTPUT"
+          fi
+          # key.properties is read by android/app/build.gradle.kts. Paths in it
+          # are relative to android/. Backslashes are escaped for .properties.
+          esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
+          {
+            echo "storeFile=$KS"
+            echo "storePassword=$(esc "$STORE_PASSWORD")"
+            echo "keyAlias=$(esc "$KEY_ALIAS")"
+            echo "keyPassword=$(esc "$KEY_PASSWORD")"
+          } > android/key.properties
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build release AAB
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          ARGS=(--release)
+          if [ -n "${BUILD_NUMBER:-}" ]; then
+            case "$BUILD_NUMBER" in (*[!0-9]*) echo "::error::Version code must be a whole number."; exit 1;; esac
+            ARGS+=(--build-number "$BUILD_NUMBER")
+          fi
+          flutter build appbundle "${ARGS[@]}"
+
+      - name: Show version and signing key
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          REAL_KEY: ${{ steps.signing.outputs.real }}
+        run: |
+          set -euo pipefail
+          AAB=build/app/outputs/bundle/release/app-release.aab
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          echo "pubspec version: $VERSION (version code input: '${BUILD_NUMBER:-}')"
+          echo "Upload key fingerprints (should match Play Console > App integrity > Upload key certificate):"
+          keytool -printcert -jarfile "$AAB" | grep -E 'SHA1:|SHA256:' | tee fingerprints.txt
+          {
+            echo "### Release AAB"
+            echo "- pubspec version: \`$VERSION\`"
+            if [ -n "${BUILD_NUMBER:-}" ]; then echo "- version code used: \`$BUILD_NUMBER\`"; fi
+            echo "- signed with the real upload key: \`$REAL_KEY\`"
+            echo '```'; cat fingerprints.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload AAB
+        if: steps.signing.outputs.real == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rannar-jogot-release-aab
+          path: |
+            build/app/outputs/bundle/release/app-release.aab
+            build/app/outputs/mapping/release/mapping.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/upload-keystore.jks"
