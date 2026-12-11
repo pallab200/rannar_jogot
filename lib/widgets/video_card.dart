@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/video_model.dart';
 import '../providers/favorites_provider.dart';
 import 'package:provider/provider.dart';
+import '../admin/widgets/admin_video_actions_sheet.dart';
 
 class VideoCard extends StatelessWidget {
   final VideoModel video;
@@ -31,6 +32,8 @@ class VideoCard extends StatelessWidget {
   Widget _buildFullCard(BuildContext context, ThemeData theme, bool isDark) {
     return GestureDetector(
       onTap: onTap,
+      // Admin only: pin, move or hide. Does nothing for regular users.
+      onLongPress: () => AdminVideoActions.maybeShow(context, video),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
@@ -122,6 +125,8 @@ class VideoCard extends StatelessWidget {
   Widget _buildCompactCard(BuildContext context, ThemeData theme, bool isDark) {
     return GestureDetector(
       onTap: onTap,
+      // Admin only: pin, move or hide. Does nothing for regular users.
+      onLongPress: () => AdminVideoActions.maybeShow(context, video),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(
@@ -322,6 +327,8 @@ class VideoCardHorizontal extends StatelessWidget {
 
     return GestureDetector(
       onTap: onTap,
+      // Admin only: pin, move or hide. Does nothing for regular users.
+      onLongPress: () => AdminVideoActions.maybeShow(context, video),
       child: Container(
         width: width,
         margin: const EdgeInsets.only(right: 12),

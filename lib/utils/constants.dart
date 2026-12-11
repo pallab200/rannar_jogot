@@ -60,6 +60,17 @@ class AppConstants {
   static const int cacheDurationMinutes = 360;
   static const int feedCacheDurationMinutes = 360;
   static const int searchCacheDurationMinutes = 120;
+
+  // Admin panel
+  /// Firebase Auth uid of the single admin account. Empty means nobody is
+  /// admin. Paste your uid here, or pass --dart-define=ADMIN_UID=<uid>.
+  /// The uid isn't a secret: the Firestore rules are the real lock.
+  static const String adminUid = String.fromEnvironment(
+    'ADMIN_UID',
+    defaultValue: '',
+  );
+  static const String categoriesCollection = 'categories';
+  static const String videosCollection = 'videos';
 }
 
 class CategoryData {

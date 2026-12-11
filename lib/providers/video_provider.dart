@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/video_model.dart';
 import '../models/category_model.dart';
+import '../models/video_override.dart';
 import '../services/category_service.dart';
 import '../services/cache_service.dart';
 import '../services/video_feed_service.dart';
@@ -26,13 +27,39 @@ class VideoProvider extends ChangeNotifier {
   LoadingState get state => _state;
 
   List<VideoModel> _allVideos = [];
-  List<VideoModel> get allVideos => _allVideos;
+  List<VideoModel> get allVideos => _allView.of(_allVideos, _overrides);
 
   List<VideoModel> _trendingVideos = [];
-  List<VideoModel> get trendingVideos => _trendingVideos;
+  List<VideoModel> get trendingVideos =>
+      _trendingView.of(_trendingVideos, _overrides);
 
   List<VideoModel> _searchResults = [];
-  List<VideoModel> get searchResults => _searchResults;
+  List<VideoModel> get searchResults =>
+      _searchView.of(_searchResults, _overrides);
+
+  /// Admin changes from Firestore (hide, move, pin, manual videos). Empty
+  /// when Firebase isn't configured, which leaves every feed unchanged.
+  VideoOverrideSet _overrides = VideoOverrideSet.empty();
+  VideoOverrideSet get overrides => _overrides;
+
+  // Screens read these getters once per list item, so the filtered lists
+  // are cached until the source list or the overrides change.
+  final _OverrideView _allView = _OverrideView();
+  final _OverrideView _trendingView = _OverrideView();
+  final _OverrideView _searchView = _OverrideView();
+
+  /// Called by RemoteContentSync when the `videos` collection changes.
+  void updateOverrides(VideoOverrideSet overrides) {
+    _overrides = overrides;
+    notifyListeners();
+  }
+
+  /// Called by RemoteContentSync when the active categories change.
+  void updateRemoteCategories(List<CategoryModel> categories) {
+    _categoryService.replaceCategories(categories);
+    _categoryService.updateCategoryCounts(_allVideos);
+    notifyListeners();
+  }
 
   final Map<String, List<VideoModel>> _categoryVideos = {};
 
@@ -214,11 +241,10 @@ class VideoProvider extends ChangeNotifier {
   List<VideoModel> getVideosByCategory(String categoryId) {
     final seedVideos = _getSeedCategoryVideos(categoryId);
     final categoryFeed = _categoryVideos[categoryId];
-    if (categoryFeed != null && categoryFeed.isNotEmpty) {
-      return _mergeUniqueVideos(seedVideos, categoryFeed);
-    }
-
-    return seedVideos;
+    final videos = (categoryFeed != null && categoryFeed.isNotEmpty)
+        ? _mergeUniqueVideos(seedVideos, categoryFeed)
+        : seedVideos;
+    return _overrides.buildCategoryFeed(categoryId, videos);
   }
 
   bool isLoadingCategory(String categoryId) =>
@@ -416,8 +442,9 @@ class VideoProvider extends ChangeNotifier {
 
   /// Get currently filtered videos
   List<VideoModel> get filteredVideos {
-    if (_selectedCategory == 'all') return _allVideos;
-    return _allVideos.where((v) => v.category == _selectedCategory).toList();
+    final videos = allVideos;
+    if (_selectedCategory == 'all') return videos;
+    return videos.where((v) => v.category == _selectedCategory).toList();
   }
 
   /// Search for videos
@@ -566,5 +593,21 @@ class VideoProvider extends ChangeNotifier {
   /// Get a category model by id
   CategoryModel? getCategoryById(String id) {
     return _categoryService.getCategoryById(id);
+  }
+}
+
+/// Caches [VideoOverrideSet.apply] for one source list.
+class _OverrideView {
+  List<VideoModel>? _source;
+  VideoOverrideSet? _overrides;
+  List<VideoModel> _result = const [];
+
+  List<VideoModel> of(List<VideoModel> source, VideoOverrideSet overrides) {
+    if (!identical(source, _source) || !identical(overrides, _overrides)) {
+      _source = source;
+      _overrides = overrides;
+      _result = overrides.apply(source);
+    }
+    return _result;
   }
 }

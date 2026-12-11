@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Single admin: your own Firebase Auth uid. Replace YOUR_UID with the
+    // uid shown in Firebase console > Authentication > Users (or on the
+    // app's "This account isn't an admin" screen), then deploy.
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == 'YOUR_UID';
+    }
+
+    // Every admin write must stamp the server time and the admin's uid.
+    function stamped(d) {
+      return d.updatedAt == request.time && d.updatedBy == request.auth.uid;
+    }
+
+    function validCategory(d) {
+      let fields = ['nameEn', 'nameBn', 'icon', 'gradient', 'keywords',
+                    'order', 'active', 'updatedAt', 'updatedBy'];
+      return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+        && d.nameEn is string && d.nameEn.size() > 0 && d.nameEn.size() <= 60
+        && d.nameBn is string && d.nameBn.size() > 0 && d.nameBn.size() <= 60
+        && d.icon is string && d.icon.size() > 0 && d.icon.size() <= 16
+        && d.gradient is list && d.gradient.size() == 2
+        && d.keywords is list && d.keywords.size() <= 100
+        && d.order is number && d.active is bool
+        && stamped(d);
+    }
+
+    function validVideo(d) {
+      return d.keys().hasAll(['categoryId', 'source', 'pinned', 'hidden',
+                              'order', 'title', 'updatedAt', 'updatedBy'])
+        && d.categoryId is string
+        // 'general' is the app's built-in "uncategorised" bucket, which has
+        // no document; every other category must exist.
+        && (d.categoryId == 'general'
+            || exists(/databases/$(database)/documents/categories/$(d.categoryId)))
+        && d.source in ['manual', 'override']
+        && d.pinned is bool && d.hidden is bool && d.order is number
+        && d.title is string && d.title.size() <= 300
+        && stamped(d);
+    }
+
+    match /categories/{categoryId} {
+      // Users must query with where('active', isEqualTo: true),
+      // because rules are not filters.
+      allow read: if resource.data.active == true || isAdmin();
+      allow create, update: if isAdmin() && validCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /videos/{videoId} {
+      // Readable by everyone: the app needs the hidden list to filter feeds.
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && videoId.matches('^[A-Za-z0-9_-]{11}$')
+        && validVideo(request.resource.data);
+      allow delete: if isAdmin();
+    }
+  }
+}

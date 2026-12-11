@@ -21,6 +21,11 @@ dependencies:
   connectivity_plus: ^5.0.0
   google_mobile_ads: ^8.0.0
   share_plus: ^13.1.0
+  # Firebase: admin panel (sign-in + Firestore). The app still runs without a
+  # Firebase project; see docs/ADMIN_PANEL_SETUP.md.
+  firebase_core: ^5.1.0
+  cloud_firestore: ^7.1.0
+  firebase_auth: ^7.0.1
 
 dev_dependencies:
   flutter_test:
