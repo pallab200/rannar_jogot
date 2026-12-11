@@ -1,8 +1,10 @@
 # Admin panel setup
 
 The app has a hidden admin area for managing categories and videos in
-Firestore. Until you finish these steps the app works exactly as before:
-Firebase stays off, users see the built-in categories and the automatic feed.
+Firestore. `lib/firebase_options.dart` is already set up for the Firebase
+project `rannar-jogot-2ebc7`. Until you publish the rules and import the
+categories, users see the built-in categories and the automatic feed, exactly
+as before.
 
 You are the only admin. Admin access is your own Firebase uid, checked in two
 places: `AppConstants.adminUid` decides whether the app shows the admin
@@ -39,7 +41,7 @@ GitHub নিজেই বানিয়ে দেবে। কোনো বা
    `90:CC:6B:EC:4D:79:26:ED:61:E2:76:AF:67:E3:C0:0D:08:65:81:BA:CD:BE:BE:62:E1:EE:2B:FC:79:BF:19:E6`
 6. google-services.json ফাইলটা Claude-কে চ্যাটে পাঠান। Claude এটা থেকে
    `lib/firebase_options.dart` বানিয়ে PR-এ দেবে। ফাইলটা নিজে GitHub-এ তুলবেন
-   না।
+   না। (এই ধাপ হয়ে গেছে: প্রজেক্ট `rannar-jogot-2ebc7`।)
 
 ### ৩. টেস্ট APK নামানো
 
@@ -91,7 +93,9 @@ SHA-1 আর SHA-256 দেখা যায়। দুটোই Firebase-এ�
 
 - `lib/firebase_options.dart`: রাখা যায়। এর মানগুলো গোপন চাবি নয়, শুধু
   প্রজেক্ট চেনায়। ডেটা রক্ষা করে Firestore রুলস।
-- `google-services.json`: রিপোতে লাগে না, তাই `.gitignore`-এ আছে।
+- `google-services.json`: রিপোতে বা CI-তে লাগে না। অ্যাপ Firebase চালু করে
+  `firebase_options.dart` দিয়ে, আর Google সাইন-ইন ব্রাউজারের মাধ্যমে হয়, তাই
+  google-services Gradle প্লাগইন ব্যবহার হয় না। ফাইলটা `.gitignore`-এ আছে।
 - `.github/ci/debug.keystore`: শুধু টেস্ট APK-এর চাবি, পাসওয়ার্ড `android`।
   এটা জানলেও কেউ আপনার ডেটা বদলাতে পারবে না, কারণ লেখার অনুমতি শুধু আপনার
   uid-এর। Play Store-এর চাবি এটা নয়।

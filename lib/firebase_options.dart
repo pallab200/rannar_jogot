@@ -1,18 +1,30 @@
-// PLACEHOLDER. Replace this file by running `flutterfire configure` in the
-// project root (see docs/ADMIN_PANEL_SETUP.md). The generated file has the
-// same class and getter, so no other code needs to change.
+// Firebase options for project rannar-jogot-2ebc7, Android app
+// com.rannarjogot.app. Generated from the Firebase console's
+// google-services.json (the same values `flutterfire configure` writes).
 //
-// Until then the app runs exactly as before: FirebaseBootstrap catches the
-// error below, and the admin panel and Firestore overrides stay switched off.
+// These values identify the Firebase project; they are not secrets. Access
+// to the data is controlled by firestore.rules.
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 
 class DefaultFirebaseOptions {
-  /// Throws while this placeholder is in place; FirebaseBootstrap relies on
-  /// that to keep Firebase switched off.
+  /// Options for the running platform. Only Android is configured; anything
+  /// else throws, and FirebaseBootstrap then keeps Firebase switched off.
   static FirebaseOptions get currentPlatform {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return android;
+    }
     throw UnsupportedError(
-      'Firebase is not configured yet. Run `flutterfire configure` to '
-      'generate lib/firebase_options.dart.',
+      'Firebase is only configured for Android in this app.',
     );
   }
+
+  static const FirebaseOptions android = FirebaseOptions(
+    apiKey: 'AIzaSyCXGZeYKAYcyOIZ71RC3WyboQqEowNPKY4',
+    appId: '1:508487707742:android:62fc6f45b4b036970cd8cf',
+    messagingSenderId: '508487707742',
+    projectId: 'rannar-jogot-2ebc7',
+    storageBucket: 'rannar-jogot-2ebc7.firebasestorage.app',
+  );
 }

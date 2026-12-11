@@ -47,7 +47,7 @@ jobs:
 
       - name: Check Firebase config
         run: |
-          if grep -q 'UnsupportedError' lib/firebase_options.dart; then
+          if grep -q 'PLACEHOLDER' lib/firebase_options.dart; then
             echo "::warning::lib/firebase_options.dart is still the placeholder, so this APK runs without Firebase and the admin panel can't sign in."
           fi
 
