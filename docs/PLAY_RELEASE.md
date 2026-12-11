@@ -6,7 +6,7 @@
 
 ## ১. ভার্সন
 
-`pubspec.yaml`-এ `version: 1.0.1+2`। `+`-এর পরের সংখ্যাটা version code, সেটা
+`pubspec.yaml`-এ `version: 1.0.1+5` (Play-এ ছিল 1.0.0+4)। `+`-এর পরের সংখ্যাটা version code, সেটা
 Play-এ এখন যা আছে তার চেয়ে বড় হতে হবে। Play Console > আপনার অ্যাপ >
 **Test and release** (বা Release) > **App bundle explorer**-এ এখনকার version
 code দেখা যায়। ওয়ার্কফ্লো চালানোর সময় **Version code** ঘরে অন্য সংখ্যা দিলে
