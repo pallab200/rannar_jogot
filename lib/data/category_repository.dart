@@ -12,14 +12,23 @@ class CategoryRepository {
   final FirebaseFirestore _firestore;
 
   /// Active categories in display order. The rules only allow users to read
-  /// active categories, so the `active == true` filter is required.
+  /// active categories, so the `active == true` filter is required. Sorting
+  /// happens here rather than with orderBy, so the query needs no composite
+  /// index in Firestore.
   Stream<List<CategoryModel>> watchCategories() {
     return _firestore
         .collection(AppConstants.categoriesCollection)
         .where('active', isEqualTo: true)
-        .orderBy('order')
         .snapshots()
-        .map((snapshot) => parseCategories(snapshot.docs));
+        .map((snapshot) => sortByOrder(parseCategories(snapshot.docs)));
+  }
+
+  /// Sorts by `order`, then by id so equal orders stay stable.
+  static List<CategoryModel> sortByOrder(List<CategoryModel> categories) {
+    return [...categories]..sort((a, b) {
+      final byOrder = a.order.compareTo(b.order);
+      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+    });
   }
 
   /// Turns category documents into models, skipping any malformed document

@@ -1,0 +1,68 @@
+name: Build test APK
+
+# Builds an installable test APK you can download from the run's page on a
+# phone (Actions > this run > Artifacts). It is signed with the fixed test key
+# in .github/ci/debug.keystore, so its SHA-1 never changes and only needs to be
+# added to Firebase once. Play Store builds use a different key.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-test-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          # Same version pubspec.lock was resolved with.
+          flutter-version: 3.41.5
+          channel: stable
+
+      - name: Use the fixed test signing key
+        run: |
+          mkdir -p ~/.android
+          cp .github/ci/debug.keystore ~/.android/debug.keystore
+          echo "Add these fingerprints in Firebase console > Project settings > your Android app:"
+          keytool -list -v -keystore ~/.android/debug.keystore \
+            -storepass android -alias androiddebugkey | grep -E 'SHA1:|SHA256:'
+
+      - name: Check Firebase config
+        run: |
+          if grep -q 'UnsupportedError' lib/firebase_options.dart; then
+            echo "::warning::lib/firebase_options.dart is still the placeholder, so this APK runs without Firebase and the admin panel can't sign in."
+          fi
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      # Profile mode is compiled like a release build (fast, no debug banner)
+      # but signed with the test key above instead of the Play upload key.
+      - name: Build APK
+        run: flutter build apk --profile --target-platform android-arm,android-arm64
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rannar-jogot-test-apk
+          path: build/app/outputs/flutter-apk/app-profile.apk
+          retention-days: 14
+          if-no-files-found: error
