@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_license_screen.dart';
+import '../admin/admin_gate.dart';
 import '../utils/constants.dart';
 
 class AboutScreen extends StatelessWidget {
@@ -45,10 +46,17 @@ class AboutScreen extends StatelessWidget {
             style: theme.textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
-          Text(
-            'Version ${AppConstants.appVersion}',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium,
+          // Hidden entry to the admin panel: long press the version line.
+          GestureDetector(
+            onLongPress: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AdminGate()),
+            ),
+            child: Text(
+              'Version ${AppConstants.appVersion}',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
           ),
           const SizedBox(height: 8),
           Text(

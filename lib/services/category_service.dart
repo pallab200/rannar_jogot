@@ -7,7 +7,7 @@ class CategoryService {
   factory CategoryService() => _instance;
   CategoryService._internal();
 
-  late final List<CategoryModel> _categories;
+  List<CategoryModel> _categories = const [];
   bool _initialized = false;
 
   List<CategoryModel> get categories {
@@ -17,11 +17,34 @@ class CategoryService {
 
   void _ensureInitialized() {
     if (!_initialized) {
-      _categories = CategoryData.categories
-          .map((data) => CategoryModel.fromMap(data))
-          .toList();
+      _categories = builtInCategories();
       _initialized = true;
     }
+  }
+
+  /// The categories shipped in the app ([CategoryData]). Used until
+  /// Firestore answers, and whenever Firestore has no active categories.
+  static List<CategoryModel> builtInCategories() {
+    final categories = <CategoryModel>[];
+    for (var i = 0; i < CategoryData.categories.length; i++) {
+      final data = CategoryData.categories[i];
+      categories.add(CategoryModel.fromMap({...data, 'order': i * 10}));
+    }
+    return categories;
+  }
+
+  /// Swaps in the active categories from Firestore. An empty list puts the
+  /// built-in categories back, so the app never ends up with none.
+  void replaceCategories(List<CategoryModel> remoteCategories) {
+    final counts = {for (final c in categories) c.id: c.videoCount};
+    final next = remoteCategories.isEmpty
+        ? builtInCategories()
+        : List<CategoryModel>.from(remoteCategories);
+    for (final category in next) {
+      category.videoCount = counts[category.id] ?? 0;
+    }
+    _categories = next;
+    _initialized = true;
   }
 
   /// Auto-categorize a video based on title, description, and tags
