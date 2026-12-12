@@ -8,6 +8,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      side_by_side:
+        description: 'Install next to the Play app, with sample ads (admin sign-in will not work)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,7 +64,9 @@ jobs:
       - name: Build APK
         env:
           RJ_TEST_KEYSTORE: ${{ github.workspace }}/.github/ci/debug.keystore
-        run: flutter build apk --profile --target-platform android-arm,android-arm64
+          RJ_TEST_APP_ID_SUFFIX: ${{ inputs.side_by_side && '.test' || '' }}
+          USE_TEST_ADS: ${{ inputs.side_by_side && 'true' || 'false' }}
+        run: flutter build apk --profile --target-platform android-arm,android-arm64 --dart-define=USE_TEST_ADS=$USE_TEST_ADS
 
       # Fails the run if the APK isn't signed with the test key registered in
       # Firebase, since Google sign-in would then fail on the phone.

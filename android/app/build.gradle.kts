@@ -46,6 +46,12 @@ if (testKeystoreFile != null && !testKeystoreFile.exists()) {
     throw GradleException("RJ_TEST_KEYSTORE points to a missing file: $testKeystorePath")
 }
 
+// Optional, e.g. ".test": gives debug and profile builds their own app id, so
+// a test APK installs next to the Play app instead of replacing it. Google
+// sign-in (admin panel) doesn't work in such a build, because Firebase only
+// knows com.rannarjogot.app. Release builds never use it.
+val testAppIdSuffix = System.getenv("RJ_TEST_APP_ID_SUFFIX")
+
 android {
     namespace = "com.rannarjogot.app"
     compileSdk = flutter.compileSdkVersion
@@ -92,6 +98,9 @@ android {
         configureEach {
             if (testKeystoreFile != null && (name == "debug" || name == "profile")) {
                 signingConfig = signingConfigs.getByName("ciTest")
+            }
+            if (!testAppIdSuffix.isNullOrBlank() && (name == "debug" || name == "profile")) {
+                applicationIdSuffix = testAppIdSuffix
             }
         }
         release {
