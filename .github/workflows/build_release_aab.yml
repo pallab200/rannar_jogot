@@ -121,6 +121,8 @@ jobs:
         env:
           BUILD_NUMBER: ${{ inputs.build_number }}
           REAL_KEY: ${{ steps.signing.outputs.real }}
+          # Public fingerprint of the upload key registered in Play Console.
+          EXPECTED_UPLOAD_SHA1: 'E9:A1:F2:77:62:43:7F:B5:5A:EC:42:0B:DF:33:83:38:59:C0:2D:63'
         run: |
           set -euo pipefail
           AAB=build/app/outputs/bundle/release/app-release.aab
@@ -128,6 +130,12 @@ jobs:
           echo "pubspec version: $VERSION (version code input: '${BUILD_NUMBER:-}')"
           echo "Upload key fingerprints (should match Play Console > App integrity > Upload key certificate):"
           keytool -printcert -jarfile "$AAB" | grep -E 'SHA1:|SHA256:' | tee fingerprints.txt
+          # Play only accepts bundles signed with the registered upload key
+          # (Play Console > App integrity > Upload key certificate).
+          if [ "$REAL_KEY" = "true" ] && ! grep -qi "SHA1: $EXPECTED_UPLOAD_SHA1" fingerprints.txt; then
+            echo "::error::The bundle is signed with a different key than Play's upload key ($EXPECTED_UPLOAD_SHA1). Check UPLOAD_KEYSTORE_BASE64 and UPLOAD_KEY_ALIAS."
+            exit 1
+          fi
           {
             echo "### Release AAB"
             echo "- pubspec version: \`$VERSION\`"
