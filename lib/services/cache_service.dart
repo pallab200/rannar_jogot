@@ -45,13 +45,52 @@ class CacheService {
   }) async {
     final p = await prefs;
     final sanitizedVideos = VideoModel.filterSupportedFeedVideos(videos);
+    final toCache = sanitizedVideos.length > 150
+        ? sanitizedVideos.take(150).toList()
+        : sanitizedVideos;
     final data = {
       'version': AppConstants.videoCacheSchemaVersion,
       'timestamp': DateTime.now().millisecondsSinceEpoch,
-      'videos': sanitizedVideos.map((v) => v.toJson()).toList(),
+      'videos': toCache.map((v) => v.toJson()).toList(),
       'nextPageToken': nextPageToken,
     };
     await p.setString('${AppConstants.cacheKeyPrefix}$key', json.encode(data));
+    if (key == 'all_videos' || key == 'trending') {
+      await p.setInt(
+        AppConstants.lastFeedRefreshTimestampKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+    }
+  }
+
+  Future<int?> getLastFeedRefreshTimestamp() async {
+    final p = await prefs;
+    return p.getInt(AppConstants.lastFeedRefreshTimestampKey);
+  }
+
+  Future<void> setLastFeedRefreshTimestamp(int timestamp) async {
+    final p = await prefs;
+    await p.setInt(AppConstants.lastFeedRefreshTimestampKey, timestamp);
+  }
+
+  /// Checks if the feed cache is older than 12 hours (needs 2x daily reload)
+  Future<bool> isFeedStaleForDailyReload() async {
+    final last = await getLastFeedRefreshTimestamp();
+    if (last == null) return true;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final differenceMinutes = (now - last) / (1000 * 60);
+    return differenceMinutes >= AppConstants.feedCacheDurationMinutes;
+  }
+
+  /// Invalidate all cached feeds so fresh data is loaded
+  Future<void> clearVideoFeedsCache() async {
+    final p = await prefs;
+    final keys = p.getKeys();
+    for (final key in keys) {
+      if (key.startsWith(AppConstants.cacheKeyPrefix)) {
+        await p.remove(key);
+      }
+    }
   }
 
   Future<List<VideoModel>?> getCachedVideos(

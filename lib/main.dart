@@ -7,6 +7,7 @@ import 'providers/favorites_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/localization_provider.dart';
 import 'services/ad_service.dart';
+import 'services/connectivity_service.dart';
 import 'services/firebase_bootstrap.dart';
 import 'services/remote_content_sync.dart';
 import 'screens/splash_screen.dart';
@@ -16,7 +17,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Never throws: without a Firebase config the app runs as before.
   await FirebaseBootstrap.initialize();
-  await AdService.initialize();
+  try {
+    await AdService.initialize();
+  } catch (e) {
+    debugPrint('AdService initialization failed: $e');
+  }
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -24,17 +29,29 @@ Future<void> main() async {
     ),
   );
 
-  runApp(const RannarJogotApp());
+  final connectivityService = ConnectivityService();
+  await connectivityService.initialize();
+
+  runApp(RannarJogotApp(connectivityService: connectivityService));
 }
 
 class RannarJogotApp extends StatelessWidget {
-  const RannarJogotApp({super.key});
+  const RannarJogotApp({super.key, this.connectivityService});
+
+  final ConnectivityService? connectivityService;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => VideoProvider()),
+        ChangeNotifierProvider<ConnectivityService>(
+          create: (_) => connectivityService ?? ConnectivityService(),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => VideoProvider(
+            connectivityService: context.read<ConnectivityService>(),
+          ),
+        ),
         ChangeNotifierProvider(create: (_) => FavoritesProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => LocalizationProvider()),

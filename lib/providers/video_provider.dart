@@ -4,6 +4,7 @@ import '../models/category_model.dart';
 import '../models/video_override.dart';
 import '../services/category_service.dart';
 import '../services/cache_service.dart';
+import '../services/connectivity_service.dart';
 import '../services/video_feed_service.dart';
 import '../utils/constants.dart';
 
@@ -14,13 +15,16 @@ class VideoProvider extends ChangeNotifier {
     VideoFeedService? videoFeedService,
     CategoryService? categoryService,
     CacheService? cacheService,
+    ConnectivityService? connectivityService,
   }) : _videoFeedService = videoFeedService ?? VideoFeedService(),
        _categoryService = categoryService ?? CategoryService(),
-       _cacheService = cacheService ?? CacheService();
+       _cacheService = cacheService ?? CacheService(),
+       _connectivityService = connectivityService;
 
   final VideoFeedService _videoFeedService;
   final CategoryService _categoryService;
   final CacheService _cacheService;
+  final ConnectivityService? _connectivityService;
 
   // State
   LoadingState _state = LoadingState.initial;
@@ -108,7 +112,7 @@ class VideoProvider extends ChangeNotifier {
         maxAgeMinutes: AppConstants.feedCacheDurationMinutes,
       );
 
-      if (cachedLatest != null && cachedLatest.isNotEmpty) {
+      if (cachedLatest != null && cachedLatest.length >= 30) {
         _allVideos = cachedLatest;
         if (cachedTrending != null && cachedTrending.isNotEmpty) {
           _trendingVideos = cachedTrending;
@@ -126,9 +130,8 @@ class VideoProvider extends ChangeNotifier {
 
       await Future.wait([
         _primeLatestVideos(pageCount: AppConstants.initialLatestPageCount),
-        _primeTrendingVideos(
-          pageCount: AppConstants.initialTrendingPageCount,
-        ),
+        _primeTrendingVideos(pageCount: AppConstants.initialTrendingPageCount),
+        _fetchFeaturedRssFeeds(),
       ]);
 
       _state = LoadingState.loaded;
@@ -137,6 +140,24 @@ class VideoProvider extends ChangeNotifier {
       _errorMessage = _buildErrorMessage(e);
       _state = LoadingState.error;
       notifyListeners();
+    }
+  }
+
+  Future<void> _fetchFeaturedRssFeeds() async {
+    try {
+      final rssVideos = await _videoFeedService.youtubeRssService
+          .fetchAllFeaturedChannels();
+      if (rssVideos.isNotEmpty) {
+        final categorized = _categoryService.categorizeVideos(rssVideos);
+        _allVideos = _mergeUniqueVideos(_allVideos, categorized);
+        _trendingVideos = _mergeUniqueVideos(_trendingVideos, categorized);
+        _categoryService.updateCategoryCounts(_allVideos);
+        await _cacheService.cacheVideos('all_videos', _allVideos);
+        await _cacheService.cacheVideos('trending', _trendingVideos);
+        notifyListeners();
+      }
+    } catch (_) {
+      // Non-fatal, continue with existing feeds
     }
   }
 
@@ -149,11 +170,10 @@ class VideoProvider extends ChangeNotifier {
       result['videos'] as List<VideoModel>,
     );
 
-    if (reset) {
-      _allVideos = fetchedVideos;
-    } else {
-      _allVideos = _mergeUniqueVideos(_allVideos, fetchedVideos);
-    }
+    // A fresh first page goes on top. Older and RSS videos stay below it.
+    _allVideos = reset
+        ? _mergeUniqueVideos(fetchedVideos, _allVideos)
+        : _mergeUniqueVideos(_allVideos, fetchedVideos);
 
     _latestNextPageToken = result['nextPageToken'] as String?;
     _categoryService.updateCategoryCounts(_allVideos);
@@ -164,9 +184,8 @@ class VideoProvider extends ChangeNotifier {
     try {
       await Future.wait([
         _primeLatestVideos(pageCount: AppConstants.initialLatestPageCount),
-        _primeTrendingVideos(
-          pageCount: AppConstants.initialTrendingPageCount,
-        ),
+        _primeTrendingVideos(pageCount: AppConstants.initialTrendingPageCount),
+        _fetchFeaturedRssFeeds(),
       ]);
       _state = LoadingState.loaded;
       notifyListeners();
@@ -213,11 +232,10 @@ class VideoProvider extends ChangeNotifier {
       result['videos'] as List<VideoModel>,
     );
 
-    if (reset) {
-      _trendingVideos = fetchedVideos;
-    } else {
-      _trendingVideos = _mergeUniqueVideos(_trendingVideos, fetchedVideos);
-    }
+    // A fresh first page goes on top. Older and RSS videos stay below it.
+    _trendingVideos = reset
+        ? _mergeUniqueVideos(fetchedVideos, _trendingVideos)
+        : _mergeUniqueVideos(_trendingVideos, fetchedVideos);
 
     _trendingNextPageToken = result['nextPageToken'] as String?;
     await _cacheService.cacheVideos('trending', _trendingVideos);
@@ -462,13 +480,27 @@ class VideoProvider extends ChangeNotifier {
       await _cacheService.addSearchQuery(query);
 
       final normalizedQuery = query.trim();
-      final result = await _videoFeedService.searchVideos(
-        query: normalizedQuery,
+
+      // 1. Search local in-memory pool (_allVideos)
+      final localMatches = _categoryService.searchLocalVideos(
+        _allVideos,
+        normalizedQuery,
       );
 
-      _searchResults = _categoryService.categorizeVideos(
-        result['videos'] as List<VideoModel>,
+      // 2. Query remote / RSS feed search
+      Map<String, dynamic> result;
+      try {
+        result = await _videoFeedService.searchVideos(query: normalizedQuery);
+      } catch (_) {
+        result = {'videos': <VideoModel>[], 'nextPageToken': null};
+      }
+
+      final fetchedVideos = _categoryService.categorizeVideos(
+        (result['videos'] as List<VideoModel>?) ?? const [],
       );
+
+      // 3. Merge local matches and remote/RSS search results
+      _searchResults = _mergeUniqueVideos(localMatches, fetchedVideos);
       _searchNextPageToken = result['nextPageToken'] as String?;
       _searchState = LoadingState.loaded;
     } catch (e) {
@@ -492,7 +524,7 @@ class VideoProvider extends ChangeNotifier {
       );
 
       final newVideos = _categoryService.categorizeVideos(
-        result['videos'] as List<VideoModel>,
+        (result['videos'] as List<VideoModel>?) ?? const [],
       );
       _searchResults = _mergeUniqueVideos(_searchResults, newVideos);
       _searchNextPageToken = result['nextPageToken'] as String?;
@@ -502,19 +534,36 @@ class VideoProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Refresh all data
+  /// Checks if 12 hours have passed since last reload (2 times a day refresh)
+  Future<void> checkAndAutoReloadIfStale() async {
+    // The first load is already fetching fresh videos.
+    if (_state == LoadingState.loading) return;
+    final isStale = await _cacheService.isFeedStaleForDailyReload();
+    if (isStale) {
+      debugPrint(
+        'VideoProvider: Feed is stale (>12h). Performing 2x daily auto-refresh.',
+      );
+      await refresh();
+    }
+  }
+
+  /// Refresh all data (forced fresh reload)
   Future<void> refresh() async {
     _state = LoadingState.loading;
     _categoryVideos.clear();
     _categoryNextPageTokens.clear();
+    _latestNextPageToken = null;
+    _trendingNextPageToken = null;
+
     notifyListeners();
 
     try {
+      await _cacheService.clearVideoFeedsCache();
+
       await Future.wait([
         _primeLatestVideos(pageCount: AppConstants.initialLatestPageCount),
-        _primeTrendingVideos(
-          pageCount: AppConstants.initialTrendingPageCount,
-        ),
+        _primeTrendingVideos(pageCount: AppConstants.initialTrendingPageCount),
+        _fetchFeaturedRssFeeds(),
       ]);
       _state = LoadingState.loaded;
     } catch (e) {
@@ -526,6 +575,11 @@ class VideoProvider extends ChangeNotifier {
   }
 
   String _buildErrorMessage(Object error) {
+    // If we know we're offline, show a specific offline message
+    if (_connectivityService?.isOffline == true) {
+      return 'Content unavailable offline. Connect to the internet to load this section.';
+    }
+
     final rawMessage = error.toString();
     final normalized = rawMessage.toLowerCase();
 

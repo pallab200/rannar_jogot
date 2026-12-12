@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rannar_jogot/models/category_model.dart';
 import 'package:rannar_jogot/models/video_model.dart';
+import 'package:rannar_jogot/models/video_override.dart';
 import 'package:rannar_jogot/providers/video_provider.dart';
 import 'package:rannar_jogot/services/cache_service.dart';
 import 'package:rannar_jogot/services/category_service.dart';
 import 'package:rannar_jogot/services/video_feed_service.dart';
+import 'package:rannar_jogot/services/youtube_rss_service.dart';
 import 'package:rannar_jogot/utils/constants.dart';
 
 void main() {
@@ -38,23 +40,51 @@ void main() {
       provider.trendingVideos,
       hasLength(AppConstants.initialTrendingPageCount * 2),
     );
-    expect(cacheService.cachedVideoLists['all_videos'], hasLength(4));
-    expect(cacheService.cachedVideoLists['trending'], hasLength(4));
+    expect(
+      cacheService.cachedVideoLists['all_videos'],
+      hasLength(AppConstants.initialLatestPageCount * 2),
+    );
+    expect(
+      cacheService.cachedVideoLists['trending'],
+      hasLength(AppConstants.initialTrendingPageCount * 2),
+    );
   });
 
-  test('category feed merges fetched videos with local category matches', () async {
+  test(
+    'category feed merges fetched videos with local category matches',
+    () async {
+      final videoFeedService = FakeVideoFeedService(
+        latestPageCount: AppConstants.initialLatestPageCount,
+        trendingPageCount: AppConstants.initialTrendingPageCount,
+        categoryVideos: <String, List<VideoModel>>{
+          'fish': <VideoModel>[
+            _buildVideo(
+              id: 'remote-fish-1',
+              title: 'Shorshe ilish fish curry',
+              description: 'Bangla fish recipe',
+            ),
+          ],
+        },
+      );
+      final provider = VideoProvider(
+        videoFeedService: videoFeedService,
+        categoryService: CategoryService(),
+        cacheService: FakeCacheService(),
+      );
+
+      await provider.initialize();
+      await provider.ensureCategoryVideosLoaded('fish');
+
+      final fishVideos = provider.getVideosByCategory('fish');
+      expect(fishVideos.map((video) => video.id), contains('remote-fish-1'));
+      expect(fishVideos.length, greaterThan(1));
+    },
+  );
+
+  test('refresh puts new videos above the ones already loaded', () async {
     final videoFeedService = FakeVideoFeedService(
-      latestPageCount: AppConstants.initialLatestPageCount,
-      trendingPageCount: AppConstants.initialTrendingPageCount,
-      categoryVideos: <String, List<VideoModel>>{
-        'fish': <VideoModel>[
-          _buildVideo(
-            id: 'remote-fish-1',
-            title: 'Shorshe ilish fish curry',
-            description: 'Bangla fish recipe',
-          ),
-        ],
-      },
+      latestPageCount: 1,
+      trendingPageCount: 1,
     );
     final provider = VideoProvider(
       videoFeedService: videoFeedService,
@@ -63,12 +93,65 @@ void main() {
     );
 
     await provider.initialize();
-    await provider.ensureCategoryVideosLoaded('fish');
+    videoFeedService.newLatestVideo = _buildVideo(
+      id: 'brand-new',
+      title: 'Ilish bhuna recipe',
+      description: 'Bangla fish recipe',
+    );
+    await provider.refresh();
 
-    final fishVideos = provider.getVideosByCategory('fish');
-    expect(fishVideos.map((video) => video.id), contains('remote-fish-1'));
-    expect(fishVideos.length, greaterThan(1));
+    expect(provider.allVideos.map((video) => video.id), [
+      'brand-new',
+      'latest-1',
+      'latest-2',
+    ]);
   });
+
+  test('admin hide, move and pin still apply to the restored feed', () async {
+    final provider = VideoProvider(
+      videoFeedService: FakeVideoFeedService(
+        latestPageCount: 1,
+        trendingPageCount: 1,
+      ),
+      categoryService: CategoryService(),
+      cacheService: FakeCacheService(),
+    );
+    await provider.initialize();
+
+    provider.updateOverrides(
+      VideoOverrideSet([
+        const VideoOverride(
+          id: 'latest-1',
+          categoryId: 'fish',
+          source: VideoOverride.sourceOverride,
+          hidden: true,
+        ),
+        const VideoOverride(
+          id: 'pinned-1',
+          categoryId: 'fish',
+          source: VideoOverride.sourceManual,
+          pinned: true,
+          title: 'Pinned video',
+        ),
+      ]),
+    );
+
+    expect(provider.allVideos.map((video) => video.id), ['latest-2']);
+    final fish = provider.getVideosByCategory('fish').map((video) => video.id);
+    expect(fish.first, 'pinned-1');
+    expect(fish, isNot(contains('latest-1')));
+  });
+}
+
+class FakeYoutubeRssService extends YoutubeRssService {
+  @override
+  Future<List<VideoModel>> fetchAllFeaturedChannels({
+    List<Map<String, String>>? channels,
+    Duration channelTimeout = const Duration(seconds: 8),
+    int initialPagesPerChannel = 1,
+  }) async {
+    return const [];
+  }
 }
 
 class FakeVideoFeedService extends VideoFeedService {
@@ -76,22 +159,28 @@ class FakeVideoFeedService extends VideoFeedService {
     required this.latestPageCount,
     required this.trendingPageCount,
     this.categoryVideos = const <String, List<VideoModel>>{},
-  });
+  }) : super(youtubeRssService: FakeYoutubeRssService());
 
   final int latestPageCount;
   final int trendingPageCount;
   final Map<String, List<VideoModel>> categoryVideos;
+  VideoModel? newLatestVideo;
   final List<String?> latestRequestedTokens = <String?>[];
   final List<String?> trendingRequestedTokens = <String?>[];
 
   @override
   Future<Map<String, dynamic>> getLatestVideos({String? pageToken}) async {
     latestRequestedTokens.add(pageToken);
-    return _buildPageResult(
+    final page = _buildPageResult(
       prefix: 'latest',
       pageToken: pageToken,
       pageCount: latestPageCount,
     );
+    final newVideo = newLatestVideo;
+    if (newVideo != null && pageToken == null) {
+      (page['videos'] as List<VideoModel>).insert(0, newVideo);
+    }
+    return page;
   }
 
   @override
@@ -154,6 +243,9 @@ class FakeVideoFeedService extends VideoFeedService {
 
 class FakeCacheService extends CacheService {
   FakeCacheService() : super.test();
+
+  @override
+  Future<void> clearVideoFeedsCache() async => cachedVideoLists.clear();
 
   final Map<String, List<VideoModel>> cachedVideoLists =
       <String, List<VideoModel>>{};

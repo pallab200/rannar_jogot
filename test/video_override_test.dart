@@ -47,7 +47,10 @@ void main() {
       final feed = [_video('aaaaaaaaaaa')];
       expect(identical(VideoOverrideSet.empty().apply(feed), feed), isTrue);
       expect(
-        identical(VideoOverrideSet.empty().buildCategoryFeed('fish', feed), feed),
+        identical(
+          VideoOverrideSet.empty().buildCategoryFeed('fish', feed),
+          feed,
+        ),
         isTrue,
       );
     });
@@ -102,9 +105,27 @@ void main() {
       ]);
     });
 
+    test('a dish in two categories stays in both when admin changes exist', () {
+      // Chicken biryani is categorised as rice but also matches meat.
+      final feed = [_video('biryani0001', category: 'rice')];
+      final unrelated = VideoOverrideSet([_override('other000001')]);
+      expect(unrelated.buildCategoryFeed('meat', feed).map((v) => v.id), [
+        'biryani0001',
+      ]);
+
+      final moved = VideoOverrideSet([
+        _override('biryani0001', categoryId: 'rice'),
+      ]);
+      expect(moved.buildCategoryFeed('meat', feed), isEmpty);
+    });
+
     test('a video moved in appears in its new category', () {
-      final set = VideoOverrideSet([_override('movedIn0001', categoryId: 'rice')]);
-      final result = set.buildCategoryFeed('rice', [_video('other000001', category: 'rice')]);
+      final set = VideoOverrideSet([
+        _override('movedIn0001', categoryId: 'rice'),
+      ]);
+      final result = set.buildCategoryFeed('rice', [
+        _video('other000001', category: 'rice'),
+      ]);
       expect(result.map((v) => v.id), ['movedIn0001', 'other000001']);
     });
 
@@ -195,7 +216,10 @@ void main() {
     });
 
     test('rejects other links', () {
-      expect(parseYouTubeVideoId('https://example.com/watch?v=dQw4w9WgXcQ'), isNull);
+      expect(
+        parseYouTubeVideoId('https://example.com/watch?v=dQw4w9WgXcQ'),
+        isNull,
+      );
       expect(parseYouTubeVideoId('not a link'), isNull);
     });
   });

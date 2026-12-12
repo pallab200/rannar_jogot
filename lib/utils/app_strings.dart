@@ -9,6 +9,10 @@ class AppStrings {
       'menu': 'Menu',
       'trendingRecipes': 'Trending Recipes',
       'latestVideos': 'Latest Videos',
+      'noLatestVideos': 'No latest videos available right now.',
+      'noTrendingVideos': 'No trending videos available right now.',
+      'loadingFailed': 'Unable to load videos. Please try again.',
+      'retry': 'Retry',
 
       // Search
       'search': 'Search',
@@ -82,13 +86,17 @@ class AppStrings {
     },
     'bn': {
       // Home
-      'rannarJogot': 'রানার জগত',
+      'rannarJogot': 'রান্নার জগৎ',
       'home': 'হোম',
       'categories': 'ক্যাটাগরি',
       'favorites': 'প্রিয়',
       'menu': 'মেনু',
       'trendingRecipes': 'জনপ্রিয় রেসিপি',
       'latestVideos': 'সর্বশেষ ভিডিও',
+      'noLatestVideos': 'এখন কোনো সর্বশেষ ভিডিও পাওয়া যায়নি।',
+      'noTrendingVideos': 'এখন কোনো জনপ্রিয় ভিডিও পাওয়া যায়নি।',
+      'loadingFailed': 'ভিডিও লোড করা যায়নি। আবার চেষ্টা করুন।',
+      'retry': 'পুনরায় চেষ্টা করুন',
 
       // Search
       'search': 'সার্চ',
@@ -117,7 +125,7 @@ class AppStrings {
       'clearHistory': 'মুছুন',
       'privacySummaryTitle': 'অ্যাপ কী সংরক্ষণ করে',
       'privacySummaryBody':
-          'রানার জগত ব্যবহার করতে কোনো অ্যাকাউন্ট লাগে না। অ্যাপটি আপনার ডিভাইসে দেখা ভিডিওর ইতিহাস, প্রিয় তালিকা, সার্চ হিস্টোরি, থিম, ভাষা এবং অটোপ্লে সেটিংস সংরক্ষণ করে যাতে অ্যাপ ঠিকভাবে কাজ করে।',
+          'রান্নার জগৎ ব্যবহার করতে কোনো অ্যাকাউন্ট লাগে না। অ্যাপটি আপনার ডিভাইসে দেখা ভিডিওর ইতিহাস, প্রিয় তালিকা, সার্চ হিস্টোরি, থিম, ভাষা এবং অটোপ্লে সেটিংস সংরক্ষণ করে যাতে অ্যাপ ঠিকভাবে কাজ করে।',
       'privacyYouTubeTitle': 'ইউটিউব কনটেন্ট',
       'privacyYouTubeBody':
           'ভিডিওগুলো অ্যাপের ভিতরে ইউটিউব থেকে চালানো হয়। আপনি ভিডিও দেখার সময় ইউটিউব বা গুগল তাদের নিজস্ব প্রাইভেসি নীতিমালা অনুযায়ী কিছু ব্যবহারসংক্রান্ত ডেটা সংগ্রহ করতে পারে।',

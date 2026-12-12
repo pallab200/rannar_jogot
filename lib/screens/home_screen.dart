@@ -7,6 +7,7 @@ import '../providers/localization_provider.dart';
 import '../services/ad_service.dart';
 import '../utils/constants.dart';
 import '../utils/app_strings.dart';
+import '../widgets/offline_indicator.dart';
 import '../widgets/video_card.dart';
 import '../widgets/category_card.dart';
 import '../widgets/shimmer_loading.dart';
@@ -27,8 +28,27 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      context.read<VideoProvider>().checkAndAutoReloadIfStale();
+    }
+  }
 
   Future<void> _shareApp(String language) {
     final shareText = [
@@ -155,7 +175,14 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, locProvider, _) {
         final lang = locProvider.currentLanguage;
         return Scaffold(
-          body: IndexedStack(index: _currentIndex, children: screens),
+          body: Column(
+            children: [
+              const OfflineIndicator(),
+              Expanded(
+                child: IndexedStack(index: _currentIndex, children: screens),
+              ),
+            ],
+          ),
           bottomNavigationBar: Container(
             decoration: BoxDecoration(
               boxShadow: [
@@ -195,8 +222,23 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _HomeTab extends StatelessWidget {
+class _HomeTab extends StatefulWidget {
   const _HomeTab();
+
+  @override
+  State<_HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends State<_HomeTab> {
+  @override
+  void initState() {
+    super.initState();
+    // Reload on opening when the feed is over 12 hours old.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<VideoProvider>().checkAndAutoReloadIfStale();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -265,159 +307,197 @@ class _HomeTab extends StatelessWidget {
                     }
                     return false;
                   },
-                  child: SingleChildScrollView(
+                  child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Trending Section
-                        _sectionTitle(
-                          theme,
-                          '🔥 ${AppStrings.getByLang('trendingRecipes', lang)}',
-                        ),
-                        if (vp.trendingVideos.isEmpty)
-                          const ShimmerHorizontalList()
-                        else
-                          SizedBox(
-                            height: 240,
-                            child: NotificationListener<ScrollNotification>(
-                              onNotification: (scroll) {
-                                if (scroll.metrics.axis == Axis.horizontal &&
-                                    scroll.metrics.pixels >=
-                                        scroll.metrics.maxScrollExtent - 220) {
-                                  vp.loadMoreTrending();
-                                }
-                                return false;
-                              },
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Search Bar Card
+                            GestureDetector(
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const SearchScreen(),
+                                ),
+                              ),
+                              child: Container(
+                                margin: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  16,
+                                  8,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.cardTheme.color,
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha:
+                                            theme.brightness == Brightness.dark
+                                            ? 0.2
+                                            : 0.05,
+                                      ),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                  border: Border.all(
+                                    color: theme.dividerColor.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.search_rounded,
+                                      color: Color(0xFFE65100),
+                                      size: 22,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        lang == 'bn'
+                                            ? 'রেসিপি খুঁজুন (মাছ, মাংস, মিষ্টি...)'
+                                            : 'Search recipes (fish, meat, biryani...)',
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: theme
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.color,
+                                            ),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(
+                                          0xFFE65100,
+                                        ).withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        'RECIPES',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: const Color(0xFFE65100),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            // 2x Daily Update Badge
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        0xFFE65100,
+                                      ).withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.sync_rounded,
+                                          size: 13,
+                                          color: Color(0xFFE65100),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          lang == 'bn'
+                                              ? 'প্রতিদিন ২ বার নতুন ভিডিও আপডেট'
+                                              : 'New recipes updated 2x daily',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: const Color(0xFFE65100),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            // Trending Section
+                            _sectionTitle(
+                              theme,
+                              '🔥 ${AppStrings.getByLang('trendingRecipes', lang)}',
+                            ),
+                            _buildTrendingSection(context, vp, lang),
+                            const SizedBox(height: 20),
+
+                            // Categories Preview
+                            _sectionTitle(
+                              theme,
+                              '📂 ${AppStrings.getByLang('categories', lang)}',
+                            ),
+                            SizedBox(
+                              height: 120,
                               child: ListView.builder(
                                 scrollDirection: Axis.horizontal,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                 ),
-                                itemCount:
-                                    vp.trendingVideos.length +
-                                    (vp.isLoadingMoreTrending ? 1 : 0),
+                                itemCount: vp.categories.length,
                                 itemBuilder: (_, i) {
-                                  if (i >= vp.trendingVideos.length) {
-                                    return const SizedBox(
-                                      width: 84,
-                                      child: Center(
-                                        child: CircularProgressIndicator(),
-                                      ),
-                                    );
-                                  }
-
-                                  final video = vp.trendingVideos[i];
-                                  return VideoCardHorizontal(
-                                    video: video,
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            VideoPlayerScreen(video: video),
+                                  final cat = vp.categories[i];
+                                  return Container(
+                                    width: 130,
+                                    margin: const EdgeInsets.only(right: 10),
+                                    child: CategoryCard(
+                                      category: cat,
+                                      language: lang,
+                                      onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => CategoryVideoScreen(
+                                            category: cat,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   );
                                 },
                               ),
                             ),
-                          ),
-                        const SizedBox(height: 20),
+                            const SizedBox(height: 20),
 
-                        // Categories Preview
-                        _sectionTitle(
-                          theme,
-                          '📂 ${AppStrings.getByLang('categories', lang)}',
+                            // Latest Videos Header
+                            _sectionTitle(
+                              theme,
+                              '🎬 ${AppStrings.getByLang('latestVideos', lang)}',
+                            ),
+                          ],
                         ),
-                        SizedBox(
-                          height: 120,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: vp.categories.length,
-                            itemBuilder: (_, i) {
-                              final cat = vp.categories[i];
-                              return Container(
-                                width: 130,
-                                margin: const EdgeInsets.only(right: 10),
-                                child: CategoryCard(
-                                  category: cat,
-                                  language: lang,
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          CategoryVideoScreen(category: cat),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
-                        // Latest Videos
-                        _sectionTitle(
-                          theme,
-                          '🎬 ${AppStrings.getByLang('latestVideos', lang)}',
-                        ),
-                        if (vp.allVideos.isEmpty)
-                          const ShimmerLoading(itemCount: 4)
-                        else
-                          Builder(
-                            builder: (context) {
-                              final includeBanners = AdService.supportsAds;
-                              final latestContentCount = includeBanners
-                                  ? AdService.listItemCountForVideos(
-                                      vp.allVideos.length,
-                                    )
-                                  : vp.allVideos.length;
-
-                              return ListView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount:
-                                    latestContentCount +
-                                    (vp.isLoadingMoreLatest ? 1 : 0),
-                                itemBuilder: (_, i) {
-                                  if (i >= latestContentCount) {
-                                    return const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: 20,
-                                      ),
-                                      child: Center(
-                                        child: CircularProgressIndicator(),
-                                      ),
-                                    );
-                                  }
-
-                                  if (includeBanners &&
-                                      AdService.isBannerIndex(i)) {
-                                    return const TestBannerAdListItem();
-                                  }
-
-                                  final videoIndex = includeBanners
-                                      ? AdService.videoIndexForListIndex(i)
-                                      : i;
-                                  final video = vp.allVideos[videoIndex];
-                                  return VideoCard(
-                                    video: video,
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            VideoPlayerScreen(video: video),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                        const SizedBox(height: 20),
-                      ],
-                    ),
+                      ),
+                      _buildLatestSliver(context, vp, lang),
+                      const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                    ],
                   ),
                 ),
               );
@@ -432,6 +512,106 @@ class _HomeTab extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       child: Text(title, style: theme.textTheme.headlineSmall),
+    );
+  }
+
+  Widget _buildTrendingSection(
+    BuildContext context,
+    VideoProvider vp,
+    String lang,
+  ) {
+    // The carousel shows the top 20 to keep scrolling smooth.
+    final videos = vp.trendingVideos.take(20).toList();
+
+    if (videos.isEmpty) {
+      if (vp.state != LoadingState.loaded) return const ShimmerHorizontalList();
+      return _emptySection(context, 'noTrendingVideos', lang);
+    }
+
+    return SizedBox(
+      height: 255,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: videos.length,
+        itemBuilder: (_, i) {
+          final video = videos[i];
+          return VideoCardHorizontal(
+            video: video,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => VideoPlayerScreen(video: video),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _emptySection(BuildContext context, String messageKey, String lang) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      child: Center(
+        child: Text(
+          AppStrings.getByLang(messageKey, lang),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLatestSliver(
+    BuildContext context,
+    VideoProvider vp,
+    String lang,
+  ) {
+    final videos = vp.allVideos;
+
+    if (videos.isEmpty) {
+      return SliverToBoxAdapter(
+        child: vp.state != LoadingState.loaded
+            ? const ShimmerLoading(itemCount: 4)
+            : _emptySection(context, 'noLatestVideos', lang),
+      );
+    }
+
+    // We have videos — display them with virtualized SliverList.
+    final includeBanners = AdService.supportsAds;
+    final latestContentCount = includeBanners
+        ? AdService.listItemCountForVideos(videos.length)
+        : videos.length;
+
+    return SliverList(
+      delegate: SliverChildBuilderDelegate((context, i) {
+        // Footer: loading indicator
+        if (i >= latestContentCount) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        // Banner ad slots
+        if (includeBanners && AdService.isBannerIndex(i)) {
+          return const TestBannerAdListItem();
+        }
+
+        final videoIndex = includeBanners
+            ? AdService.videoIndexForListIndex(i)
+            : i;
+        final video = videos[videoIndex];
+        return VideoCard(
+          video: video,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => VideoPlayerScreen(video: video)),
+          ),
+        );
+      }, childCount: latestContentCount + (vp.isLoadingMoreLatest ? 1 : 0)),
     );
   }
 

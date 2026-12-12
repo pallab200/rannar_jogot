@@ -39,7 +39,7 @@ Future<void> main(List<String> args) async {
   final generatedAt = DateTime.now().toUtc();
   final youtubeService = YouTubeService();
   final searchIndex = <String, VideoModel>{};
-  final requestRateLimiter = _PrefetchRequestRateLimiter(
+  final requestRateLimiter = PrefetchRequestRateLimiter(
     minimumInterval: _prefetchSearchRequestInterval,
   );
 
@@ -189,7 +189,7 @@ Future<Map<String, dynamic>> _prefetchFeed({
   required int maxPages,
   required String feedLabel,
   required DateTime generatedAt,
-  required _PrefetchRequestRateLimiter requestRateLimiter,
+  required PrefetchRequestRateLimiter requestRateLimiter,
   void Function(List<VideoModel> videos)? onVideosFetched,
   required Future<Map<String, dynamic>> Function(String? pageToken) fetchPage,
 }) async {
@@ -281,7 +281,7 @@ Future<T> runWithYouTubeRateLimitRetry<T>({
 Future<int> prefetchDiscoveryQueries({
   required List<String> queries,
   required int maxPagesPerQuery,
-  required _PrefetchRequestRateLimiter requestRateLimiter,
+  required PrefetchRequestRateLimiter requestRateLimiter,
   void Function(List<VideoModel> videos)? onVideosFetched,
   required Future<Map<String, dynamic>> Function(String query, String? pageToken)
   fetchPage,
@@ -588,8 +588,8 @@ Future<void> _deleteDirectoryIfExists(Directory directory) async {
   }
 }
 
-class _PrefetchRequestRateLimiter {
-  _PrefetchRequestRateLimiter({
+class PrefetchRequestRateLimiter {
+  PrefetchRequestRateLimiter({
     required this.minimumInterval,
     DateTime Function()? clock,
     Future<void> Function(Duration duration)? sleeper,
@@ -615,10 +615,10 @@ class _PrefetchRequestRateLimiter {
   }
 }
 
-_PrefetchRequestRateLimiter createRequestRateLimiterForTest({
+PrefetchRequestRateLimiter createRequestRateLimiterForTest({
   required Duration minimumInterval,
 }) {
-  return _PrefetchRequestRateLimiter(minimumInterval: minimumInterval);
+  return PrefetchRequestRateLimiter(minimumInterval: minimumInterval);
 }
 
 void _printUsage() {

@@ -214,7 +214,11 @@ class VideoOverrideSet {
       add(o.toVideoModel());
     }
     for (final video in apply(feed)) {
-      if (video.category == categoryId) add(video);
+      // CategoryService already matched the feed to this category, and a
+      // dish can belong to two (chicken biryani: rice and meat). Only an
+      // admin move takes a video out.
+      final movedTo = _byId[video.id]?.categoryId ?? '';
+      if (movedTo.isEmpty || movedTo == categoryId) add(video);
     }
     return result;
   }

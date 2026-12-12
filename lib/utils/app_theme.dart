@@ -50,7 +50,7 @@ class AppTheme {
     cardTheme: CardThemeData(
       color: lightCard,
       elevation: 2,
-      shadowColor: Colors.black.withOpacity(0.08),
+      shadowColor: Colors.black.withValues(alpha: 0.08),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -74,7 +74,7 @@ class AppTheme {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: Colors.grey.shade100,
-      selectedColor: primaryOrange.withOpacity(0.15),
+      selectedColor: primaryOrange.withValues(alpha: 0.15),
       labelStyle: GoogleFonts.poppins(fontSize: 13),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
@@ -108,7 +108,7 @@ class AppTheme {
     cardTheme: CardThemeData(
       color: darkCard,
       elevation: 2,
-      shadowColor: Colors.black.withOpacity(0.3),
+      shadowColor: Colors.black.withValues(alpha: 0.3),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -132,7 +132,7 @@ class AppTheme {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: darkCard,
-      selectedColor: primaryOrange.withOpacity(0.25),
+      selectedColor: primaryOrange.withValues(alpha: 0.25),
       labelStyle: GoogleFonts.poppins(fontSize: 13),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),

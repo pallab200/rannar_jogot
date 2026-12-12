@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../models/category_model.dart';
+import '../providers/localization_provider.dart';
 import '../providers/video_provider.dart';
 import '../widgets/video_card.dart';
 import '../widgets/shimmer_loading.dart';
@@ -48,6 +50,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
+    final lang = context.watch<LocalizationProvider>().currentLanguage;
+
     return Scaffold(
       appBar: AppBar(
         title: Text('Search', style: theme.appBarTheme.titleTextStyle),
@@ -80,21 +84,25 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
 
-          // Quick search chips
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _quickChip('🐟 Fish Curry', theme),
-                _quickChip('🍗 Chicken', theme),
-                _quickChip('🍚 Biryani', theme),
-                _quickChip('🥘 Snacks', theme),
-                _quickChip('🍮 Sweets', theme),
-                _quickChip('🎉 Eid Special', theme),
-              ],
-            ),
+          // Dynamic category chips
+          Consumer<VideoProvider>(
+            builder: (context, vp, _) {
+              final categories = vp.categories;
+              if (categories.isEmpty) return const SizedBox.shrink();
+
+              return SizedBox(
+                height: 38,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: categories.length,
+                  itemBuilder: (context, i) {
+                    final cat = categories[i];
+                    return _quickCategoryChip(cat, lang, theme);
+                  },
+                ),
+              );
+            },
           ),
           const SizedBox(height: 8),
 
@@ -269,22 +277,46 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _quickChip(String label, ThemeData theme) {
+  Widget _quickCategoryChip(CategoryModel cat, String lang, ThemeData theme) {
+    final displayName = '${cat.icon} ${cat.getName(lang)}';
+    final currentText = _searchController.text.trim().toLowerCase();
+    final isSelected = currentText.isNotEmpty &&
+        (currentText == cat.getName(lang).toLowerCase() ||
+            currentText == cat.nameBn.toLowerCase() ||
+            currentText == cat.nameEn.toLowerCase() ||
+            currentText == cat.id.toLowerCase());
+
     return GestureDetector(
       onTap: () {
-        final query = label.replaceAll(RegExp(r'[^\w\s]'), '').trim();
+        final query = cat.getName(lang);
         _searchController.text = query;
         _performSearch(query);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         margin: const EdgeInsets.only(right: 8),
         decoration: BoxDecoration(
-          color: theme.cardTheme.color,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: theme.dividerColor.withValues(alpha: 0.2)),
+          color: isSelected
+              ? const Color(0xFFE65100).withValues(alpha: 0.15)
+              : theme.cardTheme.color,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected
+                ? const Color(0xFFE65100)
+                : theme.dividerColor.withValues(alpha: 0.2),
+            width: isSelected ? 1.5 : 1.0,
+          ),
         ),
-        child: Text(label, style: GoogleFonts.poppins(fontSize: 12)),
+        child: Center(
+          child: Text(
+            displayName,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected ? const Color(0xFFE65100) : null,
+            ),
+          ),
+        ),
       ),
     );
   }

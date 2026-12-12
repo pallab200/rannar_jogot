@@ -9,6 +9,58 @@ class VideoModel {
     r'(^|[^a-z0-9])#?shorts([^a-z0-9]|$)',
     caseSensitive: false,
   );
+  static final RegExp _nonCookingMarkerPattern = RegExp(
+    r'(?:^|[\s_\-#|–—\[(\/:])(?:'
+    r'q\s*&?\s*a|'
+    r'qna|'
+    r'প্রশ্ন\s*উত্তর|'
+    r'প্রশ্নোত্তর|'
+    r'unboxing|'
+    r'আনবক্সিং|'
+    r'play\s*button|'
+    r'গোল্ড\s*বাটন|'
+    r'সিলভার\s*বাটন|'
+    r'subscribers?|'
+    r'সাবস্ক্রাইবার|'
+    r'income|'
+    r'ইনকাম|'
+    r'উপার্জন|'
+    r'shopping\s*vlog|'
+    r'শপিং\s*vlog|'
+    r'কেনাকাটা\s*করলাম|'
+    r'মার্কেট\s*করলাম|'
+    r'tour\s*vlog|'
+    r'ভ্রমণ\s*ব্লগ|'
+    r'daily\s*vlog|'
+    r'ডেইলি\s*ভ্লগ|'
+    r'ডেইলি\s*ব্লগ|'
+    r'বাগান\s*পরিষ্কার|'
+    r'পুকুর\s*সেচ|'
+    r'হাসপাতাল|'
+    r'hospital|'
+    r'চিকিৎসা|'
+    r'জীবনের\s*গল্প|'
+    r'আমার\s*পরিচয়'
+    r')(?:$|[\s_\-#|–—\])\/:])',
+    caseSensitive: false,
+  );
+  static final RegExp _cookingSignalPattern = RegExp(
+    r'(?:'
+    r'রান্না|রেসিপি|recipe|cooking|cook|food|dish|kitchen|bengali|bangla|traditional|village|'
+    r'curry|ঝোল|jhol|ভুনা|bhuna|কষা|kosha|ভাজা|bhaji|vaji|রোস্ট|roast|fry|fried|'
+    r'মাছ|mach|macher|fish|ইলিশ|ilish|hilsa|রুই|rui|কাতলা|katla|চিংড়ি|chingri|prawn|shrimp|'
+    r'মাংস|meat|মুরগি|চিকেন|chicken|গরু|গরুর|beef|খাসি|mutton|'
+    r'বিরিয়ানি|biryani|biriyani|পোলাও|pulao|খিচুড়ি|khichuri|ভাত|rice|tehari|তেহারি|কাচ্চি|'
+    r'সবজি|vegetable|শাক|ভর্তা|আলু|aloo|potato|বেগুন|ডাল|dal|daal|'
+    r'নাস্তা|snack|ফুচকা|চটপটি|সমুচা|সিঙ্গারা|পিঠা|pitha|চপ|chop|পকোড়া|pakora|'
+    r'মিষ্টি|sweet|sweets|mishti|পায়েস|payesh|হালুয়া|halwa|সেমাই|রসগোল্লা|roshogolla|pudding|custard|'
+    r'কেক|cake|বিস্কুট|biscuit|baking|pizza|bread|পাউরুটি|পরোটা|paratha|রুটি|roti|naan|'
+    r'চা|tea|শরবত|sharbat|sherbet|জুস|juice|লাচ্ছি|lassi|বোরহানি|borhani|coffee|কফি|'
+    r'মশলা|মসলা|spices|উপকরণ|টেস্টি|tasty|yummy|delicious|মজাদার|স্বাদে|'
+    r'how\s*to\s*make|how\s*to\s*cook|bananor\s*niyom|banano'
+    r')',
+    caseSensitive: false,
+  );
 
   final String id;
   final String title;
@@ -21,6 +73,7 @@ class VideoModel {
   final String viewCount;
   final String likeCount;
   final String category;
+  final String? feedSource;
   bool isFavorite;
 
   VideoModel({
@@ -35,13 +88,18 @@ class VideoModel {
     this.viewCount = '0',
     this.likeCount = '0',
     this.category = 'general',
+    this.feedSource,
     this.isFavorite = false,
   });
 
   factory VideoModel.fromSearchJson(Map<String, dynamic> json) {
     final snippet = json['snippet'] ?? {};
     final thumbnails = snippet['thumbnails'] ?? {};
-    final high = thumbnails['high'] ?? thumbnails['medium'] ?? thumbnails['default'] ?? {};
+    final high =
+        thumbnails['high'] ??
+        thumbnails['medium'] ??
+        thumbnails['default'] ??
+        {};
 
     return VideoModel(
       id: json['id']?['videoId'] ?? '',
@@ -59,7 +117,11 @@ class VideoModel {
     final statistics = json['statistics'] ?? {};
     final contentDetails = json['contentDetails'] ?? {};
     final thumbnails = snippet['thumbnails'] ?? {};
-    final high = thumbnails['high'] ?? thumbnails['medium'] ?? thumbnails['default'] ?? {};
+    final high =
+        thumbnails['high'] ??
+        thumbnails['medium'] ??
+        thumbnails['default'] ??
+        {};
 
     return VideoModel(
       id: json['id'] ?? '',
@@ -135,6 +197,7 @@ class VideoModel {
     String? viewCount,
     String? likeCount,
     String? category,
+    String? feedSource,
     bool? isFavorite,
   }) {
     return VideoModel(
@@ -149,6 +212,7 @@ class VideoModel {
       viewCount: viewCount ?? this.viewCount,
       likeCount: likeCount ?? this.likeCount,
       category: category ?? this.category,
+      feedSource: feedSource ?? this.feedSource,
       isFavorite: isFavorite ?? this.isFavorite,
     );
   }
@@ -162,10 +226,34 @@ class VideoModel {
     return durationSeconds != null && durationSeconds <= 60;
   }
 
+  static bool isCookingVideo(VideoModel video) {
+    final title = video.title.trim();
+    if (title.isEmpty) return false;
+
+    // Reject non-cooking markers (Q&A, unboxing, play button, income, vlogs, hospital, etc.)
+    if (_nonCookingMarkerPattern.hasMatch(title)) {
+      return false;
+    }
+
+    // Must have at least one cooking signal in title, description, or category
+    if (_cookingSignalPattern.hasMatch(title)) {
+      return true;
+    }
+
+    final hasDescSignal = video.description.isNotEmpty &&
+        _cookingSignalPattern.hasMatch(video.description);
+    final hasCategorySignal =
+        video.category != 'general' && video.category.isNotEmpty;
+
+    return hasDescSignal || hasCategorySignal;
+  }
+
   static List<VideoModel> filterSupportedFeedVideos(
     Iterable<VideoModel> videos,
   ) {
-    return videos.where((video) => !video.isShortForm).toList(growable: false);
+    return videos
+        .where((video) => !video.isShortForm && isCookingVideo(video))
+        .toList(growable: false);
   }
 
   static bool _containsShortsMarker(String value) {

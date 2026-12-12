@@ -23,7 +23,8 @@ class AppConstants {
 
   // App Info
   static const String appName = 'Rannar Jogot';
-  static const String appVersion = '1.0.0+1';
+  static const String appNameBengali = 'রান্নার জগৎ';
+  static const String appVersion = '1.0.1+5';
   static const String appSubtitle = 'Bangladeshi Cooking Videos';
   static const String appTagline = 'Discover the flavors of Bangladesh';
   static const String appShareUrl =
@@ -57,9 +58,78 @@ class AppConstants {
   static const String preferredLanguageKey = 'preferred_language';
   static const String autoPlayKey = 'auto_play';
   static const int videoCacheSchemaVersion = 4;
-  static const int cacheDurationMinutes = 360;
-  static const int feedCacheDurationMinutes = 360;
+  static const int cacheDurationMinutes = 720; // 12 hours (Twice a day)
+  static const int feedCacheDurationMinutes = 720; // 12 hours (Twice a day)
   static const int searchCacheDurationMinutes = 120;
+  static const String lastFeedRefreshTimestampKey = 'last_feed_refresh_timestamp';
+
+  // 10 Famous Bengali Cooking Channels for Zero-Quota RSS Feeds
+  static const List<Map<String, String>> featuredCookingChannels = [
+    {
+      'name': 'Spice Bangla',
+      'channelId': 'UC2FrqldzfmxVaOzOqSqIZYg',
+    },
+    {
+      'name': 'Atanur Rannaghar',
+      'channelId': 'UCT6uolGYpJ5NX_VlsaUdecA',
+    },
+    {
+      'name': 'Cooking Studio by Umme',
+      'channelId': 'UCYtF9WkDFA6kEeyulEh3Ynw',
+    },
+    {
+      'name': 'Villfood',
+      'channelId': 'UC7kik35dej0CfocfkncN7dw',
+    },
+    {
+      'name': 'Popi Kitchen with Village Food',
+      'channelId': 'UCLVMo8sGc-PsLmP8Ozb977A',
+    },
+    {
+      'name': 'Shampa\'s Kitchen',
+      'channelId': 'UCvC3LEC3VvbEpZ7Ui-Y1yBg',
+    },
+    {
+      'name': 'Mehek Kitchen and Street Food',
+      'channelId': 'UCBASP-TmWFuYHegB_QuxP1A',
+    },
+    {
+      'name': 'Banglar Rannaghor',
+      'channelId': 'UCcf99XTO-KPPAGs03HcNXdA',
+    },
+    {
+      'name': 'Ranna Banna',
+      'channelId': 'UCJ0NwCCJI2yBOg-7mqc6ogA',
+    },
+    {
+      'name': 'AroundMeBD',
+      'channelId': 'UCLIqvQVLL1NnfkdDQDebmqw',
+    },
+    {
+      'name': 'Selina\'s Kitchen',
+      'channelId': 'UCRiI-KvpNyjCo1MaYQ4ICyw',
+    },
+    {
+      'name': 'Nilu\'s Kitchen',
+      'channelId': 'UC81nBIe9RC42vmOCecTqM1w',
+    },
+    {
+      'name': 'Tanu\'s Kitchen',
+      'channelId': 'UCQkWsfFS7fm10OiOLr1rk_A',
+    },
+    {
+      'name': 'Rumi\'s Recipe',
+      'channelId': 'UCz2mtGPSAFyLc1rMAf_AOsQ',
+    },
+    {
+      'name': 'Aparna\'s Kitchen',
+      'channelId': 'UCLbKL4cCrQQvT3XsrhH0exg',
+    },
+    {
+      'name': 'Sangita\'s Kitchen',
+      'channelId': 'UCW8wLBhzs5QkTw1ZWEmOaqg',
+    },
+  ];
 
   // Admin panel
   /// Firebase Auth uid of the single admin account. Empty means nobody is
@@ -92,8 +162,6 @@ class CategoryData {
         'কাতলা',
         'pangash',
         'পাঙ্গাশ',
-        'shorshe',
-        'সর্ষে',
         'মাছের',
         'tilapia',
         'chingri',
@@ -120,6 +188,12 @@ class CategoryData {
         'চিতল',
         'পুঁটি',
         'ট্যাংরা',
+        'শুঁটকি',
+        'shutki',
+        'ভেটকি',
+        'লোট্যা',
+        'মাছের মাথা',
+        'মাছের ডিম',
       ],
     },
     {
@@ -153,19 +227,18 @@ class CategoryData {
         'গরুর',
         'beef curry',
         'chicken curry',
-        'kosha',
-        'কষা',
-        'ভুনা',
-        'bhuna',
         'rezala',
         'রেজালা',
-        'kacchi',
-        'কাচ্চি',
         'steak',
         'wings',
         'drumstick',
         'liver',
         'কলিজা',
+        'হাঁস',
+        'duck',
+        'ডিম',
+        'dim',
+        'egg',
       ],
     },
     {
@@ -178,7 +251,9 @@ class CategoryData {
         'ভাত',
         'rice',
         'বিরিয়ানি',
+        'বিরিয়ানি',
         'biryani',
+        'biriyani',
         'পোলাও',
         'pulao',
         'polao',
@@ -191,7 +266,9 @@ class CategoryData {
         'tehari',
         'morog polao',
         'মোরগ পোলাও',
+        'kacchi',
         'kacchi biryani',
+        'কাচ্চি',
         'কাচ্চি বিরিয়ানি',
         'pilaf',
         'চাল',
@@ -199,9 +276,6 @@ class CategoryData {
         'jeera rice',
         'plain rice',
         'sticky rice',
-        'নান',
-        'রুটি',
-        'পরোটা',
       ],
     },
     {
@@ -214,8 +288,11 @@ class CategoryData {
         'সবজি',
         'vegetable',
         'শাক',
-        'ভর্তা',
-        'bharta',
+        'শাকের',
+        'পালং',
+        'লাল শাক',
+        'কলমি',
+        'পুঁই শাক',
         'sabzi',
         'আলু',
         'aloo',
@@ -231,6 +308,7 @@ class CategoryData {
         'potol',
         'ঝিঙ্গে',
         'করলা',
+        'উচ্ছে',
         'karola',
         'bitter gourd',
         'ফুলকপি',
@@ -242,10 +320,23 @@ class CategoryData {
         'mixed vegetable',
         'labra',
         'লাবড়া',
-        'chorchori',
-        'চচ্চড়ি',
-        'শাকের',
-        'পালং',
+        'ঢেঁড়শ',
+        'ভেন্ডি',
+        'okra',
+        'ladyfinger',
+        'সজনে',
+        'কুমড়া',
+        'মিষ্টি কুমড়া',
+        'চাল কুমড়া',
+        'ঝিঙা',
+        'চিচিঙ্গা',
+        'ধনেপাতা',
+        'কচু',
+        'কচুর লতি',
+        'কচুরমুখী',
+        'বরবটি',
+        'সিম',
+        'শিম',
       ],
     },
     {
@@ -257,6 +348,7 @@ class CategoryData {
       'keywords': [
         'নাস্তা',
         'snack',
+        'snacks',
         'ফুচকা',
         'fuchka',
         'চটপটি',
@@ -265,6 +357,7 @@ class CategoryData {
         'samosa',
         'সিঙ্গারা',
         'singara',
+        'shingara',
         'পিঠা',
         'pitha',
         'রোল',
@@ -273,11 +366,8 @@ class CategoryData {
         'chop',
         'পকোড়া',
         'pakora',
-        'ভাজা',
-        'fry',
-        'fried',
-        'cutlet',
         'কাটলেট',
+        'cutlet',
         'street food',
         'স্ট্রিট ফুড',
         'jhalmuri',
@@ -293,8 +383,25 @@ class CategoryData {
         'বেগুনি',
         'alur chop',
         'আলুর চপ',
-        'piaju',
+        'dim chop',
+        'ডিম চপ',
         'পেঁয়াজু',
+        'piaju',
+        'পিঁয়াজু',
+        'মোমো',
+        'momo',
+        'dumpling',
+        'french fries',
+        'নুডলস',
+        'noodles',
+        'চাউমিন',
+        'chowmein',
+        'pasta',
+        'পাস্তা',
+        'পরোটা',
+        'paratha',
+        'মুগলাই',
+        'mughlai',
       ],
     },
     {
@@ -306,12 +413,15 @@ class CategoryData {
       'keywords': [
         'মিষ্টি',
         'sweet',
+        'sweets',
         'পায়েস',
         'payesh',
         'সন্দেশ',
+        'sandesh',
         'roshogolla',
         'রসগোল্লা',
         'mishti',
+        'মিষ্টান্ন',
         'হালুয়া',
         'halwa',
         'halua',
@@ -328,7 +438,6 @@ class CategoryData {
         'পুডিং',
         'custard',
         'কাস্টার্ড',
-        'মিষ্টান্ন',
         'গোলাপজাম',
         'gulab jamun',
         'রসমালাই',
@@ -344,6 +453,8 @@ class CategoryData {
         'দই',
         'yogurt',
         'curd',
+        'falooda',
+        'ফালুদা',
       ],
     },
     {
@@ -378,6 +489,7 @@ class CategoryData {
         'sambar',
         'রসুন ডাল',
         'পাঁচমিশালি',
+        'মটরশুঁটি',
       ],
     },
     {
@@ -396,7 +508,6 @@ class CategoryData {
         'cookies',
         'কুকিজ',
         'bread',
-        'রুটি',
         'পাউরুটি',
         'pastry',
         'পেস্ট্রি',
@@ -416,6 +527,8 @@ class CategoryData {
         'প্যানকেক',
         'waffle',
         'croissant',
+        'নান',
+        'naan',
       ],
     },
     {
@@ -454,6 +567,8 @@ class CategoryData {
         'মসলা চা',
         'iced tea',
         'mango shake',
+        'mojito',
+        'mocktail',
       ],
     },
     {
@@ -463,33 +578,23 @@ class CategoryData {
       'icon': '🎉',
       'gradient': ['0xFF6A1B9A', '0xFF9C27B0'],
       'keywords': [
-        'ঈদ',
-        'eid',
+        'ঈদ স্পেশাল',
+        'eid special',
+        'ঈদের রান্না',
         'রমজান',
         'ramadan',
         'ইফতার',
         'iftar',
         'সেহরি',
         'sehri',
-        'special',
-        'স্পেশাল',
-        'festival',
-        'উৎসব',
-        'পিঠা',
-        'pitha',
         'নবান্ন',
         'nobanno',
         'পহেলা বৈশাখ',
         'boishakh',
         'দাওয়াত',
         'dawat',
-        'party',
-        'পার্টি',
-        'wedding',
-        'বিয়ে',
-        'বিশেষ',
-        'অনুষ্ঠান',
-        'celebration',
+        'বিয়ে বাড়ি',
+        'biye bari',
         'মেহমানদারি',
       ],
     },

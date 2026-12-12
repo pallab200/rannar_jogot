@@ -30,7 +30,8 @@ class VideoPlayerScreen extends StatefulWidget {
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
 
-class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
+class _VideoPlayerScreenState extends State<VideoPlayerScreen>
+    with WidgetsBindingObserver {
   final CacheService _cacheService = CacheService();
   final YouTubeService _youtubeService = YouTubeService();
   static const MethodChannel _orientationChannel = MethodChannel(
@@ -42,9 +43,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _isCheckingAvailability = true;
   bool _isVideoAvailable = false;
 
-  // Fullscreen state tracking
+  // Fullscreen & playback tracking
   bool _isFullscreen = false;
   bool _wasPlaying = false;
+  bool _userExplicitlyPaused = false;
+  bool _isTransitioningFullscreen = false;
+  DateTime _lastFullscreenToggleTime = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _resumeTimer;
   Timer? _interstitialTimer;
   InterstitialAd? _interstitialAd;
@@ -58,7 +62,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void initState() {
     super.initState();
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    WidgetsBinding.instance.addObserver(this);
+    // Keep device locked to portrait by default; only explicit fullscreen rotates
+    _lockToPortrait();
     unawaited(context.read<VideoProvider>().addToWatchHistory(widget.video));
     _loadInterstitialAd();
     _initializePlayer();
@@ -66,15 +72,54 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _interstitialTimer?.cancel();
     _resumeTimer?.cancel();
     _subscription?.cancel();
     _interstitialAd?.dispose();
     _controller?.close();
-    // Restore portrait lock when leaving the screen
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    // Restore portrait lock for the rest of the app
+    _lockToPortrait();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      final controller = _controller;
+      if (controller != null) {
+        final playerState = controller.value.playerState;
+        if (playerState == PlayerState.playing ||
+            playerState == PlayerState.buffering ||
+            _wasPlaying) {
+          _wasPlayingBeforeAd = true;
+        }
+        controller.pauseVideo();
+      } else if (_wasPlaying) {
+        _wasPlayingBeforeAd = true;
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (!_isAdShowing && _wasPlayingBeforeAd && _controller != null) {
+        _userExplicitlyPaused = false;
+        _wasPlaying = true;
+        final c = _controller!;
+        c.playVideo();
+        Future.delayed(const Duration(milliseconds: 300), () {
+          if (mounted && !_userExplicitlyPaused && !_isAdShowing) {
+            c.playVideo();
+          }
+        });
+        _wasPlayingBeforeAd = false;
+      }
+    }
+  }
+
+  Future<void> _lockToPortrait() async {
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await _invokeOrientationMethod('forcePortrait');
   }
 
   Future<void> _initializePlayer() async {
@@ -100,7 +145,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       videoId: widget.video.id,
       autoPlay: autoPlayEnabled,
       params: const YoutubePlayerParams(
-        showFullscreenButton: false,
+        showFullscreenButton: true,
         showControls: true,
         showVideoAnnotations: false,
         strictRelatedVideos: true,
@@ -110,10 +155,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
 
     controller.setFullScreenListener((isFullscreen) {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
 
+      _lastFullscreenToggleTime = DateTime.now();
+      _isTransitioningFullscreen = true;
       setState(() {
         _isFullscreen = isFullscreen;
       });
@@ -124,23 +169,39 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         unawaited(_setPortraitMode());
       }
 
-      if (_wasPlaying) {
-        _scheduleResume(controller);
-      }
+      // Proactively keep video playing
+      _scheduleResume(controller);
     });
 
     _subscription = controller.stream.listen((value) {
       if (!mounted) return;
 
-      // Track if we were playing BEFORE a fullscreen change
-      if (!_isFullscreen) {
-        // Only update wasPlaying when NOT transitioning fullscreen
-        if (value.playerState == PlayerState.playing) {
+      // DO NOT process or auto-resume if an ad is currently displaying!
+      if (_isAdShowing) {
+        return;
+      }
+
+      // Track playback state carefully
+      if (value.playerState == PlayerState.playing) {
+        _wasPlaying = true;
+        _userExplicitlyPaused = false;
+      } else if (value.playerState == PlayerState.paused) {
+        final msSinceToggle = DateTime.now()
+            .difference(_lastFullscreenToggleTime)
+            .inMilliseconds;
+        final isTransitionPause =
+            _isTransitioningFullscreen || msSinceToggle < 3000;
+
+        // If pause is from fullscreen transition or orientation resize, resume!
+        if (isTransitionPause) {
           _wasPlaying = true;
-        } else if (value.playerState == PlayerState.paused ||
-            value.playerState == PlayerState.ended) {
+          controller.playVideo();
+        } else {
+          _userExplicitlyPaused = true;
           _wasPlaying = false;
         }
+      } else if (value.playerState == PlayerState.ended) {
+        _wasPlaying = false;
       }
 
       _handlePlaybackState(value.playerState);
@@ -187,15 +248,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           _hasShownInitialInterstitial = true;
         }
         _interstitialTimer?.cancel();
+        _resumeTimer?.cancel();
 
-        // Pause video when ad shows
+        // Pause video immediately when ad starts showing
         final controller = _controller;
-        if (controller != null &&
-            controller.value.playerState == PlayerState.playing) {
-          _wasPlayingBeforeAd = true;
+        if (controller != null) {
+          final state = controller.value.playerState;
+          if (state == PlayerState.playing ||
+              state == PlayerState.buffering ||
+              _wasPlaying) {
+            _wasPlayingBeforeAd = true;
+          }
           controller.pauseVideo();
-        } else {
-          _wasPlayingBeforeAd = false;
+        } else if (_wasPlaying) {
+          _wasPlayingBeforeAd = true;
         }
       },
       onAdDismissedFullScreenContent: (ad) {
@@ -203,9 +269,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _activeInterstitialTrigger = null;
         ad.dispose();
 
-        // Resume video if it was playing before the ad
+        // Automatically resume video if it was playing before the ad
         if (_wasPlayingBeforeAd && _controller != null) {
-          _controller!.playVideo();
+          _userExplicitlyPaused = false;
+          _wasPlaying = true;
+          final c = _controller!;
+          c.playVideo();
+          Future.delayed(const Duration(milliseconds: 300), () {
+            if (mounted && !_userExplicitlyPaused && !_isAdShowing) {
+              c.playVideo();
+            }
+          });
+          Future.delayed(const Duration(milliseconds: 700), () {
+            if (mounted && !_userExplicitlyPaused && !_isAdShowing) {
+              c.playVideo();
+            }
+          });
           _wasPlayingBeforeAd = false;
         }
 
@@ -219,9 +298,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _activeInterstitialTrigger = null;
         ad.dispose();
 
-        // Resume video if it was playing before the ad
+        // Automatically resume video if it was playing before the ad
         if (_wasPlayingBeforeAd && _controller != null) {
-          _controller!.playVideo();
+          _userExplicitlyPaused = false;
+          _wasPlaying = true;
+          final c = _controller!;
+          c.playVideo();
+          Future.delayed(const Duration(milliseconds: 300), () {
+            if (mounted && !_userExplicitlyPaused && !_isAdShowing) {
+              c.playVideo();
+            }
+          });
+          Future.delayed(const Duration(milliseconds: 700), () {
+            if (mounted && !_userExplicitlyPaused && !_isAdShowing) {
+              c.playVideo();
+            }
+          });
           _wasPlayingBeforeAd = false;
         }
 
@@ -259,9 +351,27 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       return;
     }
 
+    // Proactively pause video before presenting the interstitial ad
+    final controller = _controller;
+    if (controller != null) {
+      final state = controller.value.playerState;
+      if (state == PlayerState.playing ||
+          state == PlayerState.buffering ||
+          _wasPlaying) {
+        _wasPlayingBeforeAd = true;
+      }
+      controller.pauseVideo();
+    } else if (_wasPlaying) {
+      _wasPlayingBeforeAd = true;
+    }
+
+    _isAdShowing = true;
     _activeInterstitialTrigger = trigger;
     _pendingInterstitialTrigger = null;
     _interstitialAd = null;
+    _interstitialTimer?.cancel();
+    _resumeTimer?.cancel();
+
     ad.show();
   }
 
@@ -308,20 +418,26 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     });
   }
 
-  /// Try to resume playback at 300ms, 600ms, 1000ms, and 1500ms intervals
-  /// to handle different device/WebView timings during fullscreen transition.
+  /// Proactively resumes playback across multiple intervals to ensure
+  /// zero interruption when entering/exiting fullscreen or rotating the screen.
   void _scheduleResume(YoutubePlayerController controller) {
     _resumeTimer?.cancel();
 
-    final delays = [300, 600, 1000, 1500];
+    final delays = [80, 200, 450, 750, 1100, 1600, 2200];
     for (final ms in delays) {
       Future.delayed(Duration(milliseconds: ms), () {
         if (!mounted) return;
-        if (controller.value.playerState != PlayerState.playing) {
+        if (!_userExplicitlyPaused && !_isAdShowing) {
           controller.playVideo();
         }
       });
     }
+
+    Future.delayed(const Duration(milliseconds: 2500), () {
+      if (mounted) {
+        _isTransitioningFullscreen = false;
+      }
+    });
   }
 
   Future<void> _setLandscapeMode() async {
@@ -329,48 +445,37 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     await SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,
-    ]);
-
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-    if (!mounted || !_isFullscreen) {
-      return;
-    }
-
-    await SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
   }
 
   Future<void> _setPortraitMode() async {
-    await _invokeOrientationMethod('forcePortrait');
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    await _invokeOrientationMethod('forcePortrait');
   }
 
   Future<void> _invokeOrientationMethod(String method) async {
     try {
       await _orientationChannel.invokeMethod<void>(method);
     } catch (_) {
-      // Fall back to SystemChrome-only orientation control when the platform
-      // channel is unavailable.
+      // Fall back safely if platform channel is not supported
     }
   }
 
-  Future<void> _openFullscreenPlayer() async {
+  Future<void> _toggleFullscreen() async {
     final controller = _controller;
-    if (controller == null || _isFullscreen) {
-      return;
-    }
+    if (controller == null) return;
 
-    final shouldResume =
-        _wasPlaying ||
-        controller.value.playerState == PlayerState.playing ||
-        controller.value.playerState == PlayerState.buffering;
+    _lastFullscreenToggleTime = DateTime.now();
+    _isTransitioningFullscreen = true;
 
-    controller.enterFullScreen(lock: false);
-
-    if (shouldResume) {
+    if (_isFullscreen) {
+      controller.exitFullScreen(lock: false);
+    } else {
+      _wasPlaying = true;
+      _userExplicitlyPaused = false;
+      controller.enterFullScreen(lock: false);
       _scheduleResume(controller);
     }
   }
@@ -398,22 +503,29 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return YoutubePlayerControllerProvider(
       controller: _controller!,
       child: Scaffold(
-        appBar: _buildAppBar(),
+        backgroundColor: _isFullscreen ? Colors.black : null,
+        appBar: _isFullscreen ? null : _buildAppBar(),
         body: SingleChildScrollView(
+          physics: _isFullscreen
+              ? const NeverScrollableScrollPhysics()
+              : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // YouTube Player
+              // YouTube Player (permanently mounted so underlying WebView is never destroyed)
               _buildPlayer(),
-              _buildPlayerControls(theme),
 
-              // Video Info
-              _buildVideoInfo(theme),
+              if (!_isFullscreen) ...[
+                _buildPlayerControls(theme),
 
-              // Related videos list
-              _buildRelatedVideos(),
+                // Video Info
+                _buildVideoInfo(theme),
 
-              const SizedBox(height: 20),
+                // Related videos list
+                _buildRelatedVideos(),
+
+                const SizedBox(height: 24),
+              ],
             ],
           ),
         ),
@@ -427,7 +539,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       child: YoutubePlayer(
         controller: _controller!,
         aspectRatio: 16 / 9,
-        autoFullScreen: false,
+        autoFullScreen: false, // auto-rotate disabled per user requirement; rotates only on explicit fullscreen
         keepAlive: true,
         enableFullScreenOnVerticalDrag: false,
       ),
@@ -435,22 +547,56 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Widget _buildPlayerControls(ThemeData theme) {
-    if (_isFullscreen) {
-      return const SizedBox.shrink();
-    }
+    final isDark = theme.brightness == Brightness.dark;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.crop_rotate_rounded,
+                      size: 15,
+                      color: Color(0xFFE65100),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Tap for Fullscreen',
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: theme.textTheme.bodyMedium?.color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
           FilledButton.tonalIcon(
-            onPressed: _openFullscreenPlayer,
-            icon: const Icon(Icons.fullscreen_rounded),
+            onPressed: _toggleFullscreen,
+            icon: const Icon(Icons.fullscreen_rounded, size: 20),
             label: const Text('Fullscreen'),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              foregroundColor: theme.colorScheme.onSurface,
+              backgroundColor: const Color(0xFFE65100).withValues(alpha: 0.12),
+              foregroundColor: const Color(0xFFE65100),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
         ],
@@ -470,7 +616,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             final isFav = fp.isFavorite(widget.video.id);
             return IconButton(
               icon: Icon(
-                isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                isFav
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
                 color: isFav ? Colors.redAccent : null,
               ),
               onPressed: () => fp.toggleFavorite(widget.video),
@@ -478,7 +626,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           },
         ),
         IconButton(
+          icon: const Icon(Icons.open_in_browser_rounded),
+          tooltip: 'Open in YouTube',
+          onPressed: () => _openInYouTube(),
+        ),
+        IconButton(
           icon: const Icon(Icons.share_rounded),
+          tooltip: 'Share',
           onPressed: () => _shareVideo(),
         ),
       ],
@@ -496,9 +650,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           // Title
           Text(
             _decodeHtml(widget.video.title),
-            style: theme.textTheme.headlineSmall?.copyWith(fontSize: 18),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontSize: 18,
+              height: 1.35,
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
 
           // Stats row
           Row(
@@ -525,14 +682,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Channel info
+          // Channel info card
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: isDark
                   ? Colors.white.withValues(alpha: 0.05)
                   : Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: theme.dividerColor.withValues(alpha: 0.1),
+              ),
             ),
             child: Row(
               children: [
@@ -559,11 +719,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     children: [
                       Text(
                         widget.video.channelTitle,
-                        style: theme.textTheme.titleMedium,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Text('YouTube Channel', style: theme.textTheme.bodySmall),
+                      Text(
+                        'YouTube Recipe Channel',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 ),
@@ -580,12 +745,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 if (cat == null) return const SizedBox.shrink();
                 return Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
+                    horizontal: 14,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(colors: cat.gradientColors),
                     borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: cat.gradientColors.first.withValues(alpha: 0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -614,36 +786,45 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               onTap: () => setState(
                 () => _isDescriptionExpanded = !_isDescriptionExpanded,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Description', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 6),
-                  Text(
-                    widget.video.description,
-                    maxLines: _isDescriptionExpanded ? null : 3,
-                    overflow: _isDescriptionExpanded
-                        ? null
-                        : TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _isDescriptionExpanded ? 'Show less' : 'Show more',
-                    style: GoogleFonts.poppins(
-                      color: const Color(0xFFE65100),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.03)
+                      : Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Description', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.video.description,
+                      maxLines: _isDescriptionExpanded ? null : 3,
+                      overflow: _isDescriptionExpanded
+                          ? null
+                          : TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 6),
+                    Text(
+                      _isDescriptionExpanded ? 'Show less' : 'Show more',
+                      style: GoogleFonts.poppins(
+                        color: const Color(0xFFE65100),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 20),
           ],
 
           // Related videos header
-          Text('More Videos', style: theme.textTheme.headlineSmall),
+          Text('More Recipes', style: theme.textTheme.headlineSmall),
           const SizedBox(height: 10),
         ],
       ),

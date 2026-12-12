@@ -1,30 +1,43 @@
-import '../models/video_model.dart';
 import '../models/category_model.dart';
 import '../utils/constants.dart';
 import 'feed_api_service.dart';
 import 'youtube_service.dart';
+import 'youtube_rss_service.dart';
 
 class VideoFeedService {
   VideoFeedService({
     FeedApiService? feedApiService,
     YouTubeService? youTubeService,
+    YoutubeRssService? youtubeRssService,
   }) : _feedApiService = feedApiService ?? FeedApiService(),
-       _youTubeService = youTubeService ?? YouTubeService();
+       _youTubeService = youTubeService ?? YouTubeService(),
+       _youtubeRssService = youtubeRssService ?? YoutubeRssService();
 
   final FeedApiService _feedApiService;
   final YouTubeService _youTubeService;
+  final YoutubeRssService _youtubeRssService;
+
+  YoutubeRssService get youtubeRssService => _youtubeRssService;
 
   bool get _canUseDirectYouTube => AppConstants.youtubeApiKey.trim().isNotEmpty;
 
   Future<Map<String, dynamic>> getLatestVideos({String? pageToken}) async {
+    if (_isRssSourceToken(pageToken)) {
+      return _youtubeRssService.getLatestVideos(pageToken: pageToken);
+    }
+
     if (_isDirectSourceToken(pageToken)) {
       if (!_canUseDirectYouTube) {
-        return _emptyFeedPage();
+        return _youtubeRssService.getLatestVideos();
       }
 
-      return _fetchLatestFromYouTube(
-        pageToken: _extractDirectSourceToken(pageToken),
-      );
+      try {
+        return await _fetchLatestFromYouTube(
+          pageToken: _extractDirectSourceToken(pageToken),
+        );
+      } catch (_) {
+        return _youtubeRssService.getLatestVideos();
+      }
     }
 
     final remote = await _tryRemoteFeed(
@@ -36,20 +49,34 @@ class VideoFeedService {
       return _sanitizeRemoteResult(remote);
     }
 
-    _ensureDirectYouTubeIsAvailable();
+    if (_canUseDirectYouTube) {
+      try {
+        return await _fetchLatestFromYouTube(pageToken: pageToken);
+      } catch (_) {
+        // Fall back gracefully to zero-quota RSS feed
+      }
+    }
 
-    return _fetchLatestFromYouTube(pageToken: pageToken);
+    return _youtubeRssService.getLatestVideos(pageToken: pageToken);
   }
 
   Future<Map<String, dynamic>> getTrendingVideos({String? pageToken}) async {
+    if (_isRssSourceToken(pageToken)) {
+      return _youtubeRssService.getTrendingVideos(pageToken: pageToken);
+    }
+
     if (_isDirectSourceToken(pageToken)) {
       if (!_canUseDirectYouTube) {
-        return _emptyFeedPage();
+        return _youtubeRssService.getTrendingVideos();
       }
 
-      return _fetchTrendingFromYouTube(
-        pageToken: _extractDirectSourceToken(pageToken),
-      );
+      try {
+        return await _fetchTrendingFromYouTube(
+          pageToken: _extractDirectSourceToken(pageToken),
+        );
+      } catch (_) {
+        return _youtubeRssService.getTrendingVideos();
+      }
     }
 
     final remote = await _tryRemoteFeed(
@@ -61,24 +88,38 @@ class VideoFeedService {
       return _sanitizeRemoteResult(remote);
     }
 
-    _ensureDirectYouTubeIsAvailable();
+    if (_canUseDirectYouTube) {
+      try {
+        return await _fetchTrendingFromYouTube(pageToken: pageToken);
+      } catch (_) {
+        // Fall back gracefully to zero-quota RSS feed
+      }
+    }
 
-    return _fetchTrendingFromYouTube(pageToken: pageToken);
+    return _youtubeRssService.getTrendingVideos(pageToken: pageToken);
   }
 
   Future<Map<String, dynamic>> getCategoryVideos(
     CategoryModel category, {
     String? pageToken,
   }) async {
+    if (_isRssSourceToken(pageToken)) {
+      return _fetchCategoryFromRss(category, pageToken: pageToken);
+    }
+
     if (_isDirectSourceToken(pageToken)) {
       if (!_canUseDirectYouTube) {
-        return _emptyFeedPage();
+        return _fetchCategoryFromRss(category, pageToken: pageToken);
       }
 
-      return _fetchCategoryFromYouTube(
-        category,
-        pageToken: _extractDirectSourceToken(pageToken),
-      );
+      try {
+        return await _fetchCategoryFromYouTube(
+          category,
+          pageToken: _extractDirectSourceToken(pageToken),
+        );
+      } catch (_) {
+        return _fetchCategoryFromRss(category, pageToken: pageToken);
+      }
     }
 
     final remote = await _tryRemoteFeed(
@@ -90,9 +131,15 @@ class VideoFeedService {
       return _sanitizeRemoteResult(remote);
     }
 
-    _ensureDirectYouTubeIsAvailable();
+    if (_canUseDirectYouTube) {
+      try {
+        return await _fetchCategoryFromYouTube(category, pageToken: pageToken);
+      } catch (_) {
+        // Fall back gracefully to RSS
+      }
+    }
 
-    return _fetchCategoryFromYouTube(category, pageToken: pageToken);
+    return _fetchCategoryFromRss(category, pageToken: pageToken);
   }
 
   Future<Map<String, dynamic>> searchVideos({
@@ -107,15 +154,20 @@ class VideoFeedService {
       return remote;
     }
 
-    if (!_canUseDirectYouTube) {
-      throw Exception(
-        'Public feed search is unavailable right now. Please try again in a few minutes.',
-      );
+    if (_canUseDirectYouTube) {
+      try {
+        return await _youTubeService.searchWithDetails(
+          query: '$query বাংলাদেশী রান্না',
+          maxResults: AppConstants.searchMaxResults,
+          pageToken: pageToken,
+        );
+      } catch (_) {
+        // Fall back gracefully to RSS search
+      }
     }
 
-    return _youTubeService.searchWithDetails(
-      query: '$query বাংলাদেশী রান্না',
-      maxResults: AppConstants.searchMaxResults,
+    return _youtubeRssService.searchVideos(
+      query: query,
       pageToken: pageToken,
     );
   }
@@ -185,21 +237,23 @@ class VideoFeedService {
     return {...remoteResult, 'nextPageToken': null};
   }
 
-  Map<String, dynamic> _emptyFeedPage() {
-    return {
-      'videos': const <VideoModel>[],
-      'nextPageToken': null,
-      'totalResults': 0,
-    };
+
+
+  bool _isRssSourceToken(String? pageToken) {
+    return pageToken != null &&
+        (pageToken.startsWith('rss:') ||
+            pageToken.startsWith('rss_trend:') ||
+            pageToken.startsWith('rss_search:') ||
+            pageToken.startsWith('rss_cat_'));
   }
 
-  void _ensureDirectYouTubeIsAvailable() {
-    if (_canUseDirectYouTube) {
-      return;
-    }
-
-    throw Exception(
-      'Public prefetched feed is unavailable right now. Please try again in a few minutes.',
+  Future<Map<String, dynamic>> _fetchCategoryFromRss(
+    CategoryModel category, {
+    String? pageToken,
+  }) async {
+    return _youtubeRssService.getCategoryVideos(
+      category,
+      pageToken: pageToken,
     );
   }
 

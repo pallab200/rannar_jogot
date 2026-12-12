@@ -42,8 +42,8 @@ class VideoCard extends StatelessWidget {
           boxShadow: [
             BoxShadow(
               color: isDark
-                  ? Colors.black.withOpacity(0.3)
-                  : Colors.black.withOpacity(0.06),
+                  ? Colors.black.withValues(alpha: 0.3)
+                  : Colors.black.withValues(alpha: 0.06),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -135,8 +135,8 @@ class VideoCard extends StatelessWidget {
           boxShadow: [
             BoxShadow(
               color: isDark
-                  ? Colors.black.withOpacity(0.2)
-                  : Colors.black.withOpacity(0.04),
+                  ? Colors.black.withValues(alpha: 0.2)
+                  : Colors.black.withValues(alpha: 0.04),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -237,6 +237,8 @@ class VideoCard extends StatelessWidget {
             child: CachedNetworkImage(
               imageUrl: video.thumbnailUrl,
               fit: BoxFit.cover,
+              memCacheWidth: isCompact ? 320 : 540,
+              memCacheHeight: isCompact ? 200 : 304,
               placeholder: (_, _) => Container(
                 color: Colors.grey.shade300,
                 child: const Center(
@@ -265,7 +267,7 @@ class VideoCard extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.8),
+                  color: Colors.black.withValues(alpha: 0.8),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
@@ -286,7 +288,7 @@ class VideoCard extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black.withOpacity(0.1)],
+                    colors: [Colors.transparent, Colors.black.withValues(alpha: 0.1)],
                   ),
                 ),
               ),
@@ -338,8 +340,8 @@ class VideoCardHorizontal extends StatelessWidget {
           boxShadow: [
             BoxShadow(
               color: isDark
-                  ? Colors.black.withOpacity(0.3)
-                  : Colors.black.withOpacity(0.08),
+                  ? Colors.black.withValues(alpha: 0.3)
+                  : Colors.black.withValues(alpha: 0.08),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -355,11 +357,13 @@ class VideoCardHorizontal extends StatelessWidget {
               child: Stack(
                 children: [
                   SizedBox(
-                    height: 155,
+                    height: 142,
                     width: double.infinity,
                     child: CachedNetworkImage(
                       imageUrl: video.thumbnailUrl,
                       fit: BoxFit.cover,
+                      memCacheWidth: 480,
+                      memCacheHeight: 270,
                       placeholder: (_, _) =>
                           Container(color: Colors.grey.shade300),
                       errorWidget: (_, _, _) => Container(
@@ -377,7 +381,7 @@ class VideoCardHorizontal extends StatelessWidget {
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            Colors.black.withOpacity(0.4),
+                            Colors.black.withValues(alpha: 0.4),
                           ],
                         ),
                       ),
@@ -389,7 +393,7 @@ class VideoCardHorizontal extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
@@ -411,7 +415,7 @@ class VideoCardHorizontal extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.8),
+                          color: Colors.black.withValues(alpha: 0.8),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
@@ -428,7 +432,7 @@ class VideoCardHorizontal extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -436,9 +440,12 @@ class VideoCardHorizontal extends StatelessWidget {
                     _decodeHtml(video.title),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontSize: 13,
+                      height: 1.25,
+                    ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Row(
                     children: [
                       Expanded(

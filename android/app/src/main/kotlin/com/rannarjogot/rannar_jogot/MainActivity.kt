@@ -15,12 +15,17 @@ class MainActivity : FlutterActivity() {
 		).setMethodCallHandler { call, result ->
 			when (call.method) {
 				"forceLandscape" -> {
-					requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+					requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 					result.success(null)
 				}
 
 				"forcePortrait" -> {
 					requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+					result.success(null)
+				}
+
+				"unlockOrientation", "resetToSensor" -> {
+					requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 					result.success(null)
 				}
 
